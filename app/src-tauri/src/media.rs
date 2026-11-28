@@ -7,14 +7,16 @@ const CACHE_SUBDIR: &str = "media";
 
 /// Точка кадра миниатюры (с), безопасная и для 25-с клипов.
 const THUMB_OFFSET_SECS: &str = "3";
+/// Ширина миниатюры, px: карточке хватает (DPR2 — 320 css px), кэш и IO заметно легче.
+const THUMB_WIDTH: u32 = 640;
+/// Резкость ~+20% (luma amount 0.4) — применяется перед масштабированием миниатюры.
+const SHARP_FILTER: &str = "unsharp=5:5:0.4";
 /// JPEG-качество миниатюр (2–5, меньше = лучше).
 const THUMB_QUALITY: &str = "3";
 /// Кадров в спрайте для hover-прокрутки.
 const STRIP_TILES: u32 = 6;
 /// Ширина одного тайла спрайта, px.
 const STRIP_TILE_WIDTH: u32 = 384;
-/// Резкость ~+20% (luma amount 0.4).
-const SHARP_FILTER: &str = "unsharp=5:5:0.4";
 /// FNV-1a 64 (offset/prime) — детерминированный хеш имён кэша между запусками.
 const FNV_OFFSET: u64 = 0xcbf29ce484222325;
 const FNV_PRIME: u64 = 0x100000001b3;
@@ -123,66 +125,80 @@ fn exists_or_run(
     // run_ffmpeg сам задаёт программу; argv — только опции и выходной файл.
     let mut argv: Vec<&str> = args.iter().map(String::as_str).collect();
     argv.extend(["-y", tmp_arg.as_str()]);
-    let mut result = run_ffmpeg(&argv, lane);
-    if result.is_ok() && !cache_valid(&tmp) {
-        result = Err("ffmpeg не создал непустой файл".into());
+    let result = run_ffmpeg(&argv, lane);
+    if let Err(e) = result {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
     }
-    if result.is_ok() {
-        match std::fs::rename(&tmp, &path) {
-            Ok(()) => {}
-            // Гонка двух вызовов: второй проиграл rename, но файл уже готов.
-            Err(_) if cache_valid(&path) => {}
-            Err(e) => result = Err(e.to_string()),
+    if !cache_valid(&tmp) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err("ffmpeg не создал непустой файл".into());
+    }
+    match std::fs::rename(&tmp, &path) {
+        Ok(()) => Ok(path),
+        // Гонка двух вызовов: второй проиграл rename, но файл уже готов.
+        Err(_) if cache_valid(&path) => Ok(path),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            Err(e.to_string())
         }
     }
-    let _ = std::fs::remove_file(&tmp);
-    result?;
-    Ok(path)
 }
 
 /// Миниатюра (кадр потока) или её резкая версия в кэше.
 pub fn make_thumb(file: &Path, stream_index: u32, sharp: bool) -> Result<PathBuf, String> {
     let key = format!(
-        "thumb|{}|{stream_index}|{sharp}|{}|{}",
+        "thumb|{}|{stream_index}|{sharp}|{}|{THUMB_WIDTH}|{}",
         file.display(),
         THUMB_OFFSET_SECS,
         source_stamp(file)
     );
     let file_arg = file.to_string_lossy().into_owned();
-    let mut args: Vec<String> = vec![
+    let vf = if sharp {
+        format!("{SHARP_FILTER},scale={THUMB_WIDTH}:-2")
+    } else {
+        format!("scale={THUMB_WIDTH}:-2")
+    };
+    let args: Vec<String> = vec![
         "-ss".into(),
         THUMB_OFFSET_SECS.into(),
         "-i".into(),
         file_arg,
         "-map".into(),
         format!("0:v:{stream_index}"),
+        "-an".into(),
+        "-vf".into(),
+        vf,
         "-frames:v".into(),
         "1".into(),
+        "-q:v".into(),
+        THUMB_QUALITY.into(),
     ];
-    if sharp {
-        args.extend(["-vf".into(), SHARP_FILTER.into()]);
-    }
-    args.extend(["-q:v".into(), THUMB_QUALITY.into()]);
     exists_or_run(&key, "jpg", lane_media(), args)
 }
 
 /// Спрайт STRIP_TILES×1 кадров всего потока для hover-прокрутки.
+/// Декодируются только ключевые кадры (skip_frame nokey) — полный проход по
+/// 60-с AVI заменяется выборкой из ~десятков keyframes, ускорение на порядок.
 pub fn make_strip(file: &Path, stream_index: u32, duration_secs: f64) -> Result<PathBuf, String> {
     if !(duration_secs.is_finite() && duration_secs > 0.0) {
         return Err("нет длительности".into());
     }
     let dur = format!("{:.3}", duration_secs);
     let key = format!(
-        "strip|{}|{stream_index}|{dur}|{STRIP_TILES}|{STRIP_TILE_WIDTH}|{}",
+        "strip|{}|{stream_index}|{dur}|{STRIP_TILES}|{STRIP_TILE_WIDTH}|nokey|{}",
         file.display(),
         source_stamp(file)
     );
     let vf = format!("fps={STRIP_TILES}/{dur},scale={STRIP_TILE_WIDTH}:-1,tile={STRIP_TILES}x1");
     let args = vec![
+        "-skip_frame".to_string(),
+        "nokey".into(),
         "-i".to_string(),
         file.to_string_lossy().into_owned(),
         "-map".into(),
         format!("0:v:{stream_index}"),
+        "-an".into(),
         "-vf".into(),
         vf,
         "-frames:v".into(),

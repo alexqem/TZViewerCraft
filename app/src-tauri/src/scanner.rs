@@ -561,6 +561,57 @@ pub fn cleanup_recordings(root: &Path, include_captures: bool) -> Result<Cleanup
     Ok(summary)
 }
 
+/// Удаление одиночной записи в корзину (SHFileOperation, FOF_ALLOWUNDO).
+/// Разрешены только файлы записей (.AVI/.TMP) внутри корня карты.
+/// Примечание: на съёмных картах Windows может не поддерживать корзину —
+/// тогда файл удаляется сразу (поведение SHFileOperation, честно сообщаем в UI).
+pub fn delete_recording(file: &Path, root: &Path) -> Result<(), String> {
+    let ext_ok = file
+        .extension()
+        .map(|e| e.eq_ignore_ascii_case("avi") || e.eq_ignore_ascii_case("tmp"))
+        .unwrap_or(false);
+    if !ext_ok {
+        return Err("удалять можно только записи (.AVI/.TMP)".into());
+    }
+    let root_abs = root.canonicalize().map_err(|e| e.to_string())?;
+    let file_abs = file.canonicalize().map_err(|e| e.to_string())?;
+    if !file_abs.starts_with(&root_abs) {
+        return Err("файл вне корня карты".into());
+    }
+    if !file_abs.is_file() {
+        return Err("файл не найден".into());
+    }
+    #[cfg(windows)]
+    return to_recycle_bin(&file_abs);
+    #[cfg(not(windows))]
+    return fs::remove_file(&file_abs).map_err(|e| e.to_string());
+}
+
+/// Windows: корзина через SHFileOperationW (FOF_ALLOWUNDO).
+#[cfg(windows)]
+fn to_recycle_bin(path: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::{
+        FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW,
+        SHFileOperationW,
+    };
+    let mut from: Vec<u16> = path.as_os_str().encode_wide().collect();
+    // Список путей завершается двойным нулём.
+    from.push(0);
+    from.push(0);
+    let mut op: SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };
+    op.wFunc = FO_DELETE;
+    op.pFrom = from.as_ptr();
+    op.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT) as u16;
+    let code = unsafe { SHFileOperationW(&mut op) };
+    if code != 0 {
+        return Err(format!(
+            "SHFileOperation: код {code} (файл мог быть удалён без корзины)"
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

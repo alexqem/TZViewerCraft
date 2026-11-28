@@ -75,6 +75,14 @@ export const ru = {
     done: (files: number, freed: string) =>
       `Удалено файлов: ${files}, освобождено ${freed}`,
   },
+  delete: {
+    title: "Удалить запись?",
+    action: "Удалить",
+    cancel: "Отмена",
+    description: (name: string) =>
+      `«${name}» будет перемещён в корзину, список обновится после пересканирования.`,
+    done: "Запись перемещена в корзину",
+  },
   player: {
     title: "Плеер",
     play: "Воспроизведение",

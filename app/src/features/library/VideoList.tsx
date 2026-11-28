@@ -74,22 +74,51 @@ function Thumb({
   const [strip, setStrip] = useState<string | null>(null);
   const [hovering, setHovering] = useState(false);
   const [tile, setTile] = useState(0);
+  const [visible, setVisible] = useState(false);
   const alive = useRef(true);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  // Ленивая генерация: ffmpeg запускается только для карточек вблизи вьюпорта.
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || visible) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "300px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [visible]);
 
   useEffect(() => {
     alive.current = true;
+    if (!visible) return;
     thumbUrl(file, streamIndex, sharp)
       .then((url) => alive.current && setThumb(url))
       .catch(() => {});
     return () => {
       alive.current = false;
     };
-  }, [file, streamIndex, sharp]);
+  }, [visible, file, streamIndex, sharp]);
 
+  // Спрайт — с задержкой (hover-intent): быстрый проход мыши не порождает очередь.
   const onEnter = useCallback(() => {
     setHovering(true);
-    stripUrl(file, streamIndex).then((url) => url && setStrip(url));
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => {
+      stripUrl(file, streamIndex).then((url) => url && setStrip(url));
+    }, 250);
   }, [file, streamIndex]);
+  const onLeave = useCallback(() => {
+    window.clearTimeout(hoverTimer.current);
+    setHovering(false);
+  }, []);
   const onMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const frac = Math.min(0.999, Math.max(0, (e.clientX - rect.left) / rect.width));
@@ -98,11 +127,12 @@ function Thumb({
 
   return (
     <div
+      ref={boxRef}
       role="img"
       aria-label={file.file_name}
       className="group relative aspect-video overflow-hidden rounded-md bg-muted"
       onMouseEnter={onEnter}
-      onMouseLeave={() => setHovering(false)}
+      onMouseLeave={onLeave}
       onMouseMove={onMove}
     >
       {strip && hovering ? (

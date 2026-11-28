@@ -64,6 +64,16 @@ async fn get_stream_mp4(file: String, stream_index: u32) -> Result<String, Strin
     .map_err(|e| e.to_string())?
 }
 
+/// Удаление одиночной записи в корзину (только записи внутри корня карты).
+#[tauri::command]
+async fn delete_recording(file: String, root: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        scanner::delete_recording(&PathBuf::from(&file), &PathBuf::from(&root))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -75,7 +85,8 @@ pub fn run() {
             cleanup_dashcam_card,
             get_media_thumb,
             get_media_strip,
-            get_stream_mp4
+            get_stream_mp4,
+            delete_recording
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

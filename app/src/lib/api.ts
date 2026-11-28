@@ -15,6 +15,9 @@ export const api = {
   /** Remux потока в MP4 в кэше (для плеера); возвращает URL asset-протокола. */
   getStreamUrl: (file: string, streamIndex: number) =>
     invoke<string>("get_stream_mp4", { file, streamIndex }).then(mediaUrl),
+  /** Удаление записи в корзину (только .AVI/.TMP внутри корня карты). */
+  deleteRecording: (file: string, root: string) =>
+    invoke<void>("delete_recording", { file, root }),
 };
 
 /** Путь кэша → URL asset-протокола (область ограничена tauri.conf assetProtocol). */

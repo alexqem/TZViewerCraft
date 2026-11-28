@@ -10,6 +10,7 @@ import {
   Video,
 } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -23,6 +24,7 @@ import { hasRear, REAR_STREAM_INDEX } from "@/lib/classification";
 import type { CameraFilter, DriveInfo, KindTab, SortKey, ViewType, VideoFile } from "@/lib/types";
 import { useTheme } from "@/hooks/use-theme";
 import { CleanupDialog } from "@/features/cleanup/CleanupDialog";
+import { DeleteDialog } from "@/features/library/DeleteDialog";
 import { DrivePicker } from "@/features/drive/DrivePicker";
 import { DetailsPanel } from "@/features/library/DetailsPanel";
 import { LibraryToolbar } from "@/features/library/LibraryToolbar";
@@ -52,6 +54,9 @@ export default function App() {
   const [sharpSet, setSharpSet] = useState<ReadonlySet<string>>(new Set());
   /** Запись, открытая в плеере (двойной клик). */
   const [playing, setPlaying] = useState<VideoFile | null>(null);
+  /** Запись, ожидающая подтверждения удаления (Delete). */
+  const [deleteTarget, setDeleteTarget] = useState<VideoFile | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const { dark, setDark } = useTheme();
 
   const toggleSharp = useCallback((path: string) => {
@@ -110,6 +115,36 @@ export default function App() {
     },
     [files],
   );
+
+  // Delete на выбранной записи → подтверждение; Enter в диалоге подтверждает.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Delete" || e.repeat) return;
+      if (e.target instanceof HTMLElement && ["input", "textarea"].includes(e.target.tagName.toLowerCase())) return;
+      setDeleteTarget((cur) => {
+        if (cur != null) return cur;
+        return files.find((f) => f.path === selected) ?? null;
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [files, selected]);
+
+  const confirmDelete = useCallback(async () => {
+    if (!deleteTarget || !root || deleting) return;
+    setDeleting(true);
+    try {
+      await api.deleteRecording(deleteTarget.path, root);
+      toast.success(ru.delete.done);
+      setDeleteTarget(null);
+      setSelected(null);
+      await scan(root);
+    } catch (e) {
+      toast.error(String(e));
+    } finally {
+      setDeleting(false);
+    }
+  }, [deleteTarget, root, deleting, scan]);
 
   return (
     <TooltipProvider delayDuration={TOOLTIP_DELAY_MS}>
@@ -212,6 +247,12 @@ export default function App() {
           </aside>
         </div>
         <Toaster position="bottom-right" theme={dark ? "dark" : "light"} />
+        <DeleteDialog
+          file={deleteTarget}
+          busy={deleting}
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleteTarget(null)}
+        />
         {playing && (
           <Suspense fallback={null}>
             <Player
