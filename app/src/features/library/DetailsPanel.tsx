@@ -1,0 +1,75 @@
+import { Download, WandSparkles } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { categoryOf, hasRear, hasStreamInfo, isParking, isSelectable } from "@/lib/classification";
+import { formatBytes, formatDuration, formatTimestamp } from "@/lib/format";
+import { ru } from "@/lib/i18n";
+import type { VideoFile } from "@/lib/types";
+
+interface Props {
+  file: VideoFile | null;
+  sharp: boolean;
+  onToggleSharp: (path: string) => void;
+}
+
+function row(label: string, value: string, mono = false) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-1">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className={`truncate text-right text-sm tabular-nums ${mono ? "font-mono text-xs" : ""}`}>{value}</dd>
+    </div>
+  );
+}
+
+export function DetailsPanel({ file, sharp, onToggleSharp }: Props) {
+  if (!file) {
+    return <p className="text-sm text-muted-foreground">{ru.details.empty}</p>;
+  }
+  return (
+    <div className="space-y-4">
+      <dl>
+        {row(ru.details.file, file.file_name, true)}
+        {file.timestamp && row(ru.filters.date, formatTimestamp(file.timestamp))}
+        {row(ru.details.type, ru.types[categoryOf(file)])}
+        {row(ru.details.duration, formatDuration(file.duration_secs))}
+        {row(ru.details.size, formatBytes(file.size))}
+        {row(
+          ru.details.streams,
+          file.streams.map((s) => `${s.width}×${s.height}`).join(" + ") || "—",
+        )}
+        {row(ru.details.audio, ru.details.noAudio)}
+      </dl>
+      <div className="flex flex-wrap gap-1.5">
+        {isSelectable(file) && hasStreamInfo(file) && !hasRear(file) && (
+          <Badge variant="outline" className="text-muted-foreground">
+            {ru.player.noRear}
+          </Badge>
+        )}
+        {isParking(file) && (
+          <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
+            {ru.types.parking}
+          </Badge>
+        )}
+      </div>
+      <Separator />
+      <div className="flex gap-2">
+        <Button variant="outline" size="sm" className="flex-1" disabled>
+          <Download className="size-4" aria-hidden />
+          {ru.details.export}
+        </Button>
+        {isSelectable(file) && (
+          <Button
+            variant={sharp ? "secondary" : "outline"}
+            size="sm"
+            aria-pressed={sharp}
+            onClick={() => onToggleSharp(file.path)}
+          >
+            <WandSparkles className="size-4" aria-hidden />
+            {sharp ? ru.thumb.sharpOn : ru.thumb.sharp}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

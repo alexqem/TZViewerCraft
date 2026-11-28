@@ -1,0 +1,2 @@
+# Пороги clippy: MSRV проекта (edition 2024 → Rust 1.85).
+msrv = "1.85"

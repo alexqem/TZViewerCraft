@@ -1,0 +1,20 @@
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import type { CleanupSummary, DriveInfo, VideoFile } from "./types";
+
+export const api = {
+  listDrives: () => invoke<DriveInfo[]>("list_removable_drives"),
+  scanCard: (root: string) => invoke<VideoFile[]>("scan_dashcam_card", { root }),
+  cleanupRecordings: (root: string, includeCaptures: boolean) =>
+    invoke<CleanupSummary>("cleanup_dashcam_card", { root, includeCaptures }),
+  /** Кэшированная миниатюра потока; variant sharp = +резкость (~+20%). */
+  getThumb: (file: string, streamIndex: number, sharp: boolean) =>
+    invoke<string>("get_media_thumb", { file, streamIndex, sharp }),
+  /** Спрайт из 6 кадров всего клипа для hover-прокрутки превью. */
+  getStrip: (file: string, streamIndex: number, durationSecs: number) =>
+    invoke<string>("get_media_strip", { file, streamIndex, durationSecs }),
+};
+
+/** Путь кэша → URL asset-протокола (область ограничена tauri.conf assetProtocol). */
+export function mediaUrl(cachePath: string): string {
+  return convertFileSrc(cachePath);
+}

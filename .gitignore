@@ -1,0 +1,14 @@
+# Node / сборка
+node_modules/
+app/node_modules/
+app/dist/
+app/src-tauri/target/
+app/src-tauri/gen/
+*.pdb
+*.ilk
+
+# Рабочие материалы impeccable (скриншоты/моки)
+.impeccable/
+
+# Исследовательский бинарник (не публикуем)
+setup.exe

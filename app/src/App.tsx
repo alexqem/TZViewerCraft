@@ -1,0 +1,232 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Monitor,
+  Moon,
+  ParkingSquare,
+  Search,
+  Squirrel,
+  Star,
+  Sun,
+  Video,
+} from "lucide-react";
+import { Toaster } from "@/components/ui/sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { api } from "@/lib/api";
+import { formatBytes } from "@/lib/format";
+import { ru } from "@/lib/i18n";
+import { TOOLTIP_DELAY_MS } from "@/lib/layout";
+import { hasRear, REAR_STREAM_INDEX } from "@/lib/classification";
+import type { CameraFilter, DriveInfo, KindTab, SortKey, ViewType, VideoFile } from "@/lib/types";
+import { useTheme } from "@/hooks/use-theme";
+import { CleanupDialog } from "@/features/cleanup/CleanupDialog";
+import { DrivePicker } from "@/features/drive/DrivePicker";
+import { DetailsPanel } from "@/features/library/DetailsPanel";
+import { LibraryToolbar } from "@/features/library/LibraryToolbar";
+import { VideoList } from "@/features/library/VideoList";
+import { countsOf, selectVisible } from "@/features/library/filtering";
+import { PlayerBar } from "@/features/player/PlayerBar";
+
+/** Поток превью следует за фильтром камеры: rear → задний, если он есть. */
+function thumbStream(file: VideoFile, camera: CameraFilter): number {
+  return camera === "rear" && hasRear(file) ? REAR_STREAM_INDEX : 0;
+}
+
+export default function App() {
+  const [drives, setDrives] = useState<DriveInfo[]>([]);
+  const [root, setRoot] = useState<string | null>(null);
+  const [files, setFiles] = useState<VideoFile[]>([]);
+  const [scanning, setScanning] = useState(false);
+  const [tab, setTab] = useState<KindTab>("event");
+  const [camera, setCamera] = useState<CameraFilter>("all");
+  const [sortKey, setSortKey] = useState<SortKey>("dateDesc");
+  const [view, setView] = useState<ViewType>("grid");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<string | null>(null);
+  /** Пути, для которых включена резкость миниатюр. */
+  const [sharpSet, setSharpSet] = useState<ReadonlySet<string>>(new Set());
+  const { dark, setDark } = useTheme();
+
+  const toggleSharp = useCallback((path: string) => {
+    setSharpSet((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  }, []);
+
+  const scan = useCallback(async (target: string) => {
+    setScanning(true);
+    try {
+      const fs = await api.scanCard(target);
+      setFiles(fs);
+      setSelected(null);
+    } catch (e) {
+      setFiles([]);
+      console.error(e);
+    } finally {
+      setScanning(false);
+    }
+  }, []);
+
+  // Старт: список дисков + автоскан распознанной карты.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const d = await api.listDrives();
+      if (cancelled) return;
+      setDrives(d);
+      const dashcam = d.find((x) => x.is_dashcam);
+      if (dashcam) {
+        setRoot((cur) => cur ?? dashcam.letter);
+        scan(dashcam.letter);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [scan]);
+
+  const visible = useMemo(
+    () => selectVisible(files, { tab, camera, query, sortKey }),
+    [files, tab, camera, query, sortKey],
+  );
+  const counts = useMemo(() => countsOf(files), [files]);
+
+  const selectedFile = files.find((f) => f.path === selected) ?? null;
+  const currentDrive = drives.find((d) => d.letter === root) ?? null;
+
+  return (
+    <TooltipProvider delayDuration={TOOLTIP_DELAY_MS}>
+      <div className="flex h-screen flex-col bg-background text-foreground">
+        <header className="flex h-14 shrink-0 items-center gap-4 border-b px-4">
+          <div className="flex items-center gap-2 font-semibold">
+            <Monitor className="size-5" aria-hidden />
+            {ru.appTitle}
+          </div>
+          <Separator orientation="vertical" className="h-6" />
+          <DrivePicker
+            drives={drives}
+            root={root}
+            scanning={scanning}
+            onPick={(letter) => {
+              setRoot(letter);
+              scan(letter);
+            }}
+            onRescan={() => root && scan(root)}
+          />
+          <div className="ml-auto flex items-center gap-2">
+            {currentDrive?.free_bytes != null && (
+              <Badge variant="outline" className="tabular-nums">
+                {ru.freeSpace}: {formatBytes(currentDrive.free_bytes)}
+              </Badge>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={dark ? ru.theme.light : ru.theme.dark}
+              onClick={() => setDark(!dark)}
+            >
+              {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </Button>
+          </div>
+        </header>
+
+        <div className="flex min-h-0 flex-1">
+          {/* Левая панель */}
+          <aside className="hidden w-56 shrink-0 flex-col gap-6 border-r p-3 md:flex">
+            <nav className="space-y-1" aria-label={ru.sources}>
+              <p className="px-2 text-xs font-medium text-muted-foreground">{ru.sources}</p>
+              <NavButton icon={Video} label={ru.tabs.events} count={counts.event} active={tab === "event"} onClick={() => setTab("event")} />
+              <NavButton icon={Squirrel} label={ru.tabs.continuous} count={counts.continuous} active={tab === "continuous"} onClick={() => setTab("continuous")} />
+              <NavButton icon={ParkingSquare} label={ru.tabs.parking} count={counts.parking} active={tab === "parking"} onClick={() => setTab("parking")} />
+              <NavButton icon={Star} label={ru.tabs.favorites} count={counts.favorites} active={tab === "favorites"} onClick={() => setTab("favorites")} />
+              <NavButton icon={Search} label={ru.tabs.captures} count={counts.capture} active={tab === "capture"} onClick={() => setTab("capture")} />
+            </nav>
+            <div className="mt-auto space-y-2">
+              <Separator />
+              {root && <CleanupDialog root={root} onDone={() => root && scan(root)} />}
+            </div>
+          </aside>
+
+          {/* Основная область */}
+          <main className="flex min-w-0 flex-1 flex-col">
+            <LibraryToolbar
+              tab={tab}
+              camera={camera}
+              sortKey={sortKey}
+              view={view}
+              query={query}
+              onTab={setTab}
+              onCamera={setCamera}
+              onSort={setSortKey}
+              onView={setView}
+              onQuery={setQuery}
+            />
+
+            {/* Список */}
+            <ScrollArea className="min-h-0 flex-1">
+              {scanning ? (
+                <p className="p-4 text-sm text-muted-foreground">{ru.scanning}</p>
+              ) : (
+                <VideoList
+                  files={visible}
+                  view={view}
+                  selected={selected}
+                  onSelect={setSelected}
+                  streamIndex={(f) => thumbStream(f, camera)}
+                  sharp={(path) => sharpSet.has(path)}
+                  onToggleSharp={toggleSharp}
+                />
+              )}
+            </ScrollArea>
+
+            {/* Плеер — Phase 3 */}
+            <PlayerBar />
+          </main>
+
+          {/* Свойства */}
+          <aside className="hidden w-72 shrink-0 flex-col border-l p-4 lg:flex">
+            <h2 className="mb-3 text-xs font-medium text-muted-foreground">{ru.details.title}</h2>
+            <ScrollArea className="min-h-0 flex-1">
+              <DetailsPanel file={selectedFile} sharp={selectedFile ? sharpSet.has(selectedFile.path) : false} onToggleSharp={toggleSharp} />
+            </ScrollArea>
+          </aside>
+        </div>
+        <Toaster position="bottom-right" theme={dark ? "dark" : "light"} />
+      </div>
+    </TooltipProvider>
+  );
+}
+
+function NavButton({
+  icon: Icon,
+  label,
+  count,
+  active,
+  onClick,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  count: number;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      variant={active ? "secondary" : "ghost"}
+      size="sm"
+      className="w-full justify-start gap-2"
+      aria-pressed={active}
+      onClick={onClick}
+    >
+      <Icon className="size-4 text-muted-foreground" />
+      <span className="flex-1 text-left">{label}</span>
+      <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+    </Button>
+  );
+}
