@@ -18,7 +18,7 @@ function once(key: string, make: () => Promise<string>): Promise<string> {
 }
 
 export function thumbUrl(file: VideoFile, streamIndex: number, sharp: boolean): Promise<string> {
-  const key = `${file.path}|${streamIndex}|${sharp}`;
+  const key = `thumb:${file.path}|${streamIndex}|${sharp}`;
   const cached = thumbs.get(key);
   if (cached) return Promise.resolve(cached);
   return once(key, () =>
@@ -32,7 +32,7 @@ export function thumbUrl(file: VideoFile, streamIndex: number, sharp: boolean): 
 
 export function stripUrl(file: VideoFile, streamIndex: number): Promise<string | null> {
   if (file.duration_secs == null) return Promise.resolve(null);
-  const key = `${file.path}|${streamIndex}`;
+  const key = `strip:${file.path}|${streamIndex}`;
   const cached = strips.get(key);
   if (cached) return Promise.resolve(cached);
   return once(key, () =>
@@ -49,7 +49,7 @@ export function stripUrl(file: VideoFile, streamIndex: number): Promise<string |
 
 /** URL remux-потока для плеера (кэшируется на сессию). */
 export function streamUrl(file: VideoFile, streamIndex: number): Promise<string> {
-  const key = `${file.path}|${streamIndex}`;
+  const key = `mp4:${file.path}|${streamIndex}`;
   const cached = streams.get(key);
   if (cached) return Promise.resolve(cached);
   return once(key, () =>
