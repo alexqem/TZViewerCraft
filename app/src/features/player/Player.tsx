@@ -11,6 +11,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { hasRear, REAR_STREAM_INDEX } from "@/lib/classification";
 import { ru } from "@/lib/i18n";
 import type { VideoFile } from "@/lib/types";
@@ -34,7 +35,6 @@ const PIP_MARGIN = 12;
 /// Реализуется SVG-фильтром feConvolveMatrix (лапласиан) — без перекодирования.
 export const PLAYER_SHARP_MAX = 0.6;
 const SHARP_DRAG_PX = 140;
-
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 interface Props {
@@ -54,13 +54,13 @@ export default function Player({ file, initialStream, onClose }: Props) {
   const [elapsed, setElapsed] = useState(0);
   const [pipUrl, setPipUrl] = useState<string | null>(null);
   const [pipError, setPipError] = useState<string | null>(null);
-  const [pip, setPip] = useState({ sizePct: PIP_SIZE_DEFAULT, right: PIP_MARGIN, bottom: PIP_MARGIN });
+  const [pip, setPip] = useState({ sizePct: PIP_SIZE_DEFAULT, right: PIP_MARGIN, top: PIP_MARGIN });
   const [sharp, setSharp] = useState(0);
   const [sharpSliderOpen, setSharpSliderOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const pipVideoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ mode: "move" | "resize"; x: number; y: number; right: number; bottom: number; sizePct: number } | null>(null);
+  const dragRef = useRef<{ mode: "move" | "resize"; x: number; y: number; right: number; top: number; sizePct: number } | null>(null);
   const sharpDragRef = useRef<{ y: number; sharp: number; moved: boolean } | null>(null);
 
   const rear = hasRear(file);
@@ -191,7 +191,7 @@ export default function Player({ file, initialStream, onClose }: Props) {
       e.preventDefault();
       e.stopPropagation();
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-      dragRef.current = { mode, x: e.clientX, y: e.clientY, right: pip.right, bottom: pip.bottom, sizePct: pip.sizePct };
+      dragRef.current = { mode, x: e.clientX, y: e.clientY, right: pip.right, top: pip.top, sizePct: pip.sizePct };
     },
     [pip],
   );
@@ -210,7 +210,7 @@ export default function Player({ file, initialStream, onClose }: Props) {
     setPip((p) => ({
       ...p,
       right: clamp(d.right - dx, PIP_MARGIN, Math.max(PIP_MARGIN, stage.clientWidth - w - PIP_MARGIN)),
-      bottom: clamp(d.bottom - dy, PIP_MARGIN, Math.max(PIP_MARGIN, stage.clientHeight - h - PIP_MARGIN)),
+      top: clamp(d.top + dy, PIP_MARGIN, Math.max(PIP_MARGIN, stage.clientHeight - h - PIP_MARGIN)),
     }));
   }, []);
   const endDrag = useCallback(() => {
@@ -239,7 +239,8 @@ export default function Player({ file, initialStream, onClose }: Props) {
     const d = sharpDragRef.current;
     sharpDragRef.current = null;
     setSharpSliderOpen(false);
-    if (d && !d.moved) setSharp(0);
+    // Клик без движения — резкость сразу на максимум (ТЗ).
+    if (d && !d.moved) setSharp(PLAYER_SHARP_MAX);
   }, []);
   const onSharpKey = useCallback((e: React.KeyboardEvent) => {
     const step = PLAYER_SHARP_MAX / 10;
@@ -287,27 +288,32 @@ export default function Player({ file, initialStream, onClose }: Props) {
           </filter>
         </svg>
 
-        {/* Экстра-резкость: зажать и тянуть вверх/вниз; клик — отмена; стрелки на клавиатуре. */}
-        <button
-          type="button"
-          aria-label={ru.player.sharpLive}
-          aria-pressed={sharp > 0}
-          className="absolute top-3 right-3 z-10 rounded-md bg-background/80 p-2 text-muted-foreground shadow-sm transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          style={sharp > 0 ? { color: "var(--primary)" } : undefined}
-          onPointerDown={onSharpDown}
-          onPointerMove={onSharpMove}
-          onPointerUp={onSharpUp}
-          onPointerCancel={onSharpUp}
-          onKeyDown={onSharpKey}
-        >
-          <WandSparkles className="size-4" aria-hidden />
-        </button>
+        {/* Экстра-резкость: клик — сразу максимум; зажать и тянуть — ползунок; стрелки на клавиатуре. */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={ru.player.sharpHover}
+              aria-pressed={sharp > 0}
+              className="absolute top-3 left-3 z-10 rounded-md bg-background/80 p-3 text-muted-foreground shadow-sm transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              style={sharp > 0 ? { color: "var(--primary)" } : undefined}
+              onPointerDown={onSharpDown}
+              onPointerMove={onSharpMove}
+              onPointerUp={onSharpUp}
+              onPointerCancel={onSharpUp}
+              onKeyDown={onSharpKey}
+            >
+              <WandSparkles className="size-7" aria-hidden />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>{ru.player.sharpHover}</TooltipContent>
+        </Tooltip>
         {sharpSliderOpen && (
           <div
             aria-hidden
-            className="absolute top-12 right-3 z-10 flex w-10 flex-col items-center gap-1 rounded-md border bg-popover p-1.5 shadow-md"
+            className="absolute top-16 left-3 z-10 flex w-12 flex-col items-center gap-1 rounded-md border bg-popover p-1.5 shadow-md"
           >
-            <div className="relative h-32 w-1.5 rounded-full bg-muted">
+            <div className="relative h-32 w-2 rounded-full bg-muted">
               <div
                 className="absolute bottom-0 w-full rounded-full bg-primary"
                 style={{ height: `${sharpPct}%` }}
@@ -355,7 +361,7 @@ export default function Player({ file, initialStream, onClose }: Props) {
               width: `${pip.sizePct}%`,
               aspectRatio: "16 / 9",
               right: pip.right,
-              bottom: pip.bottom,
+              top: pip.top,
             }}
             className="absolute touch-none cursor-move overflow-hidden rounded-md border bg-black shadow-lg ring-1 ring-border select-none"
             onPointerDown={startDrag("move")}
