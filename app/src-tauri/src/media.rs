@@ -107,6 +107,7 @@ fn cache_valid(path: &Path) -> bool {
 fn exists_or_run(
     key: &str,
     ext: &str,
+    fmt: &str,
     lane: &Mutex<()>,
     args: Vec<String>,
 ) -> Result<PathBuf, String> {
@@ -124,7 +125,9 @@ fn exists_or_run(
     let tmp_arg = tmp.to_string_lossy().into_owned();
     // run_ffmpeg сам задаёт программу; argv — только опции и выходной файл.
     let mut argv: Vec<&str> = args.iter().map(String::as_str).collect();
-    argv.extend(["-y", tmp_arg.as_str()]);
+    // Формат задаётся явно: у tmp-имени (…mp4.<pid>.part) ffmpeg не угадывает
+    // формат по расширению.
+    argv.extend(["-f", fmt, "-y", tmp_arg.as_str()]);
     let result = run_ffmpeg(&argv, lane);
     if let Err(e) = result {
         let _ = std::fs::remove_file(&tmp);
@@ -174,7 +177,7 @@ pub fn make_thumb(file: &Path, stream_index: u32, sharp: bool) -> Result<PathBuf
         "-q:v".into(),
         THUMB_QUALITY.into(),
     ];
-    exists_or_run(&key, "jpg", lane_media(), args)
+    exists_or_run(&key, "jpg", "image2", lane_media(), args)
 }
 
 /// Спрайт STRIP_TILES×1 кадров всего потока для hover-прокрутки.
@@ -206,7 +209,7 @@ pub fn make_strip(file: &Path, stream_index: u32, duration_secs: f64) -> Result<
         "-q:v".into(),
         THUMB_QUALITY.into(),
     ];
-    exists_or_run(&key, "jpg", lane_media(), args)
+    exists_or_run(&key, "jpg", "image2", lane_media(), args)
 }
 
 /// Remux выбранного видеопотока AVI в MP4 в кэше (копирование потоков, без перекодирования).
@@ -228,7 +231,7 @@ pub fn make_stream_mp4(file: &Path, stream_index: u32) -> Result<PathBuf, String
         "-movflags".into(),
         "+faststart".into(),
     ];
-    exists_or_run(&key, "mp4", lane_player(), args)
+    exists_or_run(&key, "mp4", "mp4", lane_player(), args)
 }
 
 #[cfg(test)]

@@ -23,36 +23,63 @@ function frameStepOf(file: VideoFile): number {
   return 1 / (file.fps && file.fps > 0 ? file.fps : 29);
 }
 
+/// Границы размера мини-окна второй камеры, % ширины сцены (ТЗ).
+export const PIP_SIZE_MIN = 15;
+export const PIP_SIZE_MAX = 55;
+const PIP_SIZE_DEFAULT = 25;
+const PIP_MARGIN = 12;
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
 interface Props {
   file: VideoFile;
   initialStream: number;
   onClose: () => void;
 }
 
-/// Плеер записи: remux потока AVI в MP4 в кэше, затем <video> asset-протоколом.
-/// Полноэкранное наложение с панели управления: скорость, покадрово, A–B, камера.
+/// Плеер записи: remux потоков AVI в MP4 в кэше, затем <video> asset-протоколом.
+/// Основное видео + плавающее мини-окно второй камеры (перетаскивается, ресайз 15–55%).
 export default function Player({ file, initialStream, onClose }: Props) {
-  const [stream, setStream] = useState(initialStream);
+  const [mainStream, setMainStream] = useState(initialStream);
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [speed, setSpeed] = useState(1);
   const [ab, setAb] = useState<{ a: number | null; b: number | null }>({ a: null, b: null });
   const [elapsed, setElapsed] = useState(0);
+  const [pipUrl, setPipUrl] = useState<string | null>(null);
+  const [pip, setPip] = useState({ on: true, sizePct: PIP_SIZE_DEFAULT, right: PIP_MARGIN, bottom: PIP_MARGIN });
   const videoRef = useRef<HTMLVideoElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ mode: "move" | "resize"; x: number; y: number; right: number; bottom: number; sizePct: number } | null>(null);
 
-  // Remux выбранного потока (лениво, повторно берётся из кэша и in-flight).
+  const rear = hasRear(file);
+  const otherStream = mainStream === REAR_STREAM_INDEX ? 0 : REAR_STREAM_INDEX;
+
+  // Remux основного потока (лениво, повторно берётся из кэша и in-flight).
   useEffect(() => {
     let alive = true;
     setUrl(null);
     setError(null);
     setElapsed(0);
-    streamUrl(file, stream)
+    streamUrl(file, mainStream)
       .then((u) => alive && setUrl(u))
       .catch((e) => alive && setError(String(e)));
     return () => {
       alive = false;
     };
-  }, [file, stream]);
+  }, [file, mainStream]);
+
+  // Remux потока мини-окна — только когда оно показано.
+  useEffect(() => {
+    if (!rear || !pip.on) return;
+    let alive = true;
+    streamUrl(file, otherStream)
+      .then((u) => alive && setPipUrl(u))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [rear, pip.on, file, otherStream]);
 
   // Честный прогресс ожидания remux: счётчик секунд вместо вечного спиннера.
   useEffect(() => {
@@ -108,9 +135,44 @@ export default function Player({ file, initialStream, onClose }: Props) {
     else setAb({ a: null, b: null });
   }, [ab]);
 
-  const switchCamera = useCallback(() => {
-    setStream((s) => (s === REAR_STREAM_INDEX ? 0 : REAR_STREAM_INDEX));
+  // Камеры меняются местами: основное ↔ мини-окно.
+  const swapCameras = useCallback(() => {
+    setMainStream(otherStream);
+  }, [otherStream]);
+
+  // Перетаскивание/ресайз мини-окна (pointer events, с захватом указателя).
+  const startDrag = useCallback(
+    (mode: "move" | "resize") => (e: React.PointerEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      dragRef.current = { mode, x: e.clientX, y: e.clientY, right: pip.right, bottom: pip.bottom, sizePct: pip.sizePct };
+    },
+    [pip],
+  );
+  const onDragMove = useCallback((e: React.PointerEvent) => {
+    const d = dragRef.current;
+    const stage = stageRef.current;
+    if (!d || !stage) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (d.mode === "resize") {
+      setPip((p) => ({ ...p, sizePct: clamp(d.sizePct + (dx / stage.clientWidth) * 100, PIP_SIZE_MIN, PIP_SIZE_MAX) }));
+      return;
+    }
+    const w = (d.sizePct / 100) * stage.clientWidth;
+    const h = (w * 9) / 16;
+    setPip((p) => ({
+      ...p,
+      right: clamp(d.right - dx, PIP_MARGIN, Math.max(PIP_MARGIN, stage.clientWidth - w - PIP_MARGIN)),
+      bottom: clamp(d.bottom - dy, PIP_MARGIN, Math.max(PIP_MARGIN, stage.clientHeight - h - PIP_MARGIN)),
+    }));
   }, []);
+  const endDrag = useCallback(() => {
+    dragRef.current = null;
+  }, []);
+
+  const pipVisible = rear && pip.on;
 
   return (
     <div role="dialog" aria-label={ru.player.title} className="fixed inset-0 z-50 flex flex-col bg-background">
@@ -129,7 +191,7 @@ export default function Player({ file, initialStream, onClose }: Props) {
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 items-center justify-center p-3">
+      <div ref={stageRef} className="relative flex min-h-0 flex-1 items-center justify-center p-3">
         {error ? (
           <p className="max-w-md text-center text-sm text-destructive">
             {ru.player.error}: {error}
@@ -154,6 +216,43 @@ export default function Player({ file, initialStream, onClose }: Props) {
               className="max-h-full max-w-full"
             />
           </>
+        )}
+
+        {pipVisible && (
+          <div
+            role="img"
+            aria-label={ru.player.pip}
+            style={{
+              width: `${pip.sizePct}%`,
+              aspectRatio: "16 / 9",
+              right: pip.right,
+              bottom: pip.bottom,
+            }}
+            className="absolute touch-none cursor-move overflow-hidden rounded-md border bg-black shadow-lg ring-1 ring-border select-none"
+            onPointerDown={startDrag("move")}
+            onPointerMove={onDragMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+          >
+            {pipUrl ? (
+              /* biome-ignore lint/a11y/useMediaCaption: у записей регистратора нет источника дорожек-субтитров */
+              <video src={pipUrl} autoPlay muted playsInline className="pointer-events-none size-full" />
+            ) : (
+              <div className="flex size-full items-center justify-center text-muted-foreground">
+                <Loader2 className="size-5 animate-spin" aria-hidden />
+              </div>
+            )}
+            {/* Уголок ресайза 15–55% */}
+            <button
+              type="button"
+              aria-label={`${ru.player.pipResize} (${PIP_SIZE_MIN}–${PIP_SIZE_MAX}%)`}
+              className="absolute bottom-0 left-0 size-5 cursor-nwse-resize bg-muted/40 hover:bg-muted/70"
+              onPointerDown={startDrag("resize")}
+              onPointerMove={onDragMove}
+              onPointerUp={endDrag}
+              onPointerCancel={endDrag}
+            />
+          </div>
         )}
       </div>
 
@@ -188,12 +287,12 @@ export default function Player({ file, initialStream, onClose }: Props) {
         >
           A–B
         </Button>
-        {hasRear(file) && (
+        {rear && (
           <>
             <Separator orientation="vertical" className="mx-2 h-6" />
-            <Button variant="ghost" size="sm" aria-label={ru.player.cameraSwitch} onClick={switchCamera}>
+            <Button variant="ghost" size="sm" aria-label={ru.player.cameraSwitch} onClick={swapCameras}>
               <SwitchCamera className="size-4" aria-hidden />
-              {stream === REAR_STREAM_INDEX ? ru.player.front : ru.player.rear}
+              {mainStream === REAR_STREAM_INDEX ? ru.player.front : ru.player.rear}
             </Button>
           </>
         )}
