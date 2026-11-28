@@ -239,8 +239,8 @@ export default function Player({ file, initialStream, onClose }: Props) {
     const d = sharpDragRef.current;
     sharpDragRef.current = null;
     setSharpSliderOpen(false);
-    // Клик без движения — резкость сразу на максимум (ТЗ).
-    if (d && !d.moved) setSharp(PLAYER_SHARP_MAX);
+    // Клик без движения — явный тумблер: вкл (максимум) / выкл (0).
+    if (d && !d.moved) setSharp((s) => (s > 0 ? 0 : PLAYER_SHARP_MAX));
   }, []);
   const onSharpKey = useCallback((e: React.KeyboardEvent) => {
     const step = PLAYER_SHARP_MAX / 10;
