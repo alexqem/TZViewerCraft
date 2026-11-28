@@ -5,6 +5,7 @@ import {
   StepBack,
   StepForward,
   SwitchCamera,
+  WandSparkles,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +30,11 @@ export const PIP_SIZE_MAX = 55;
 const PIP_SIZE_DEFAULT = 25;
 const PIP_MARGIN = 12;
 
+/// Экстра-резкость плеера «на лету» (ТЗ пользователя): максимум +60%.
+/// Реализуется SVG-фильтром feConvolveMatrix (лапласиан) — без перекодирования.
+export const PLAYER_SHARP_MAX = 0.6;
+const SHARP_DRAG_PX = 140;
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 interface Props {
@@ -49,10 +55,13 @@ export default function Player({ file, initialStream, onClose }: Props) {
   const [pipUrl, setPipUrl] = useState<string | null>(null);
   const [pipError, setPipError] = useState<string | null>(null);
   const [pip, setPip] = useState({ sizePct: PIP_SIZE_DEFAULT, right: PIP_MARGIN, bottom: PIP_MARGIN });
+  const [sharp, setSharp] = useState(0);
+  const [sharpSliderOpen, setSharpSliderOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const pipVideoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ mode: "move" | "resize"; x: number; y: number; right: number; bottom: number; sizePct: number } | null>(null);
+  const sharpDragRef = useRef<{ y: number; sharp: number; moved: boolean } | null>(null);
 
   const rear = hasRear(file);
   const otherStream = mainStream === REAR_STREAM_INDEX ? 0 : REAR_STREAM_INDEX;
@@ -92,12 +101,31 @@ export default function Player({ file, initialStream, onClose }: Props) {
     return () => clearInterval(t);
   }, [url, error]);
 
-  // A–B: по достижении B — возврат к A (хендлер, чтобы переживать смену src без эффектов).
+  // Синхронизация мини-окна с основным: перемотка по seeked, дрейф по timeupdate.
+  const syncPip = useCallback((force = false) => {
+    const v = videoRef.current;
+    const p = pipVideoRef.current;
+    if (!v || !p) return;
+    if (force || Math.abs(p.currentTime - v.currentTime) > 0.25) p.currentTime = v.currentTime;
+  }, []);
+
+  // A–B: по достижении B — возврат к A; заодно устранение дрейфа мини-окна.
   const onTimeUpdate = useCallback(() => {
     const v = videoRef.current;
-    if (!v || ab.a == null || ab.b == null) return;
-    if (v.currentTime >= ab.b) v.currentTime = ab.a;
-  }, [ab]);
+    if (!v) return;
+    if (ab.a != null && ab.b != null && v.currentTime >= ab.b) v.currentTime = ab.a;
+    syncPip();
+  }, [ab, syncPip]);
+
+  const onSeeked = useCallback(() => syncPip(true), [syncPip]);
+
+  // Плей/пауза основного зеркалится в мини-окно.
+  const onPlayMain = useCallback(() => {
+    pipVideoRef.current?.play().catch(() => {});
+  }, []);
+  const onPauseMain = useCallback(() => {
+    pipVideoRef.current?.pause();
+  }, []);
 
   // Скорость: применяем в хендлере кнопки и повторно после загрузки нового src.
   // Мини-окно следует за той же скоростью.
@@ -118,7 +146,10 @@ export default function Player({ file, initialStream, onClose }: Props) {
       v.play().catch(() => {});
     }
     const p = pipVideoRef.current;
-    if (p) p.playbackRate = speed;
+    if (p) {
+      p.playbackRate = speed;
+      p.currentTime = v ? v.currentTime : p.currentTime;
+    }
   }, [speed]);
 
   useEffect(() => {
@@ -186,6 +217,49 @@ export default function Player({ file, initialStream, onClose }: Props) {
     dragRef.current = null;
   }, []);
 
+  // Экстра-резкость «на лету»: зажать кнопку и тянуть (вверх — усилить до +60%,
+  // вниз — к 0%), отпустить — значение остаётся; простой клик — отмена.
+  const onSharpDown = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      sharpDragRef.current = { y: e.clientY, sharp, moved: false };
+      setSharpSliderOpen(true);
+    },
+    [sharp],
+  );
+  const onSharpMove = useCallback((e: React.PointerEvent) => {
+    const d = sharpDragRef.current;
+    if (!d) return;
+    const dy = d.y - e.clientY;
+    if (Math.abs(dy) > 4) d.moved = true;
+    setSharp(clamp(d.sharp + (dy / SHARP_DRAG_PX) * PLAYER_SHARP_MAX, 0, PLAYER_SHARP_MAX));
+  }, []);
+  const onSharpUp = useCallback(() => {
+    const d = sharpDragRef.current;
+    sharpDragRef.current = null;
+    setSharpSliderOpen(false);
+    if (d && !d.moved) setSharp(0);
+  }, []);
+  const onSharpKey = useCallback((e: React.KeyboardEvent) => {
+    const step = PLAYER_SHARP_MAX / 10;
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setSharp((s) => clamp(s + step, 0, PLAYER_SHARP_MAX));
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setSharp((s) => clamp(s - step, 0, PLAYER_SHARP_MAX));
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      setSharp(0);
+    }
+  }, []);
+
+  // Ядро лапласиана: identity + sharp*(sharpen). sharp=0 → фильтр не применяется.
+  const sharpFilter = sharp > 0 ? { filter: "url(#tz-sharp)" } : undefined;
+  const sharpKernel = `0 ${-sharp} 0 ${-sharp} ${1 + 4 * sharp} ${-sharp} 0 ${-sharp} 0`;
+  const sharpPct = Math.round((sharp / PLAYER_SHARP_MAX) * 100);
+
   const pipVisible = rear;
 
   return (
@@ -206,6 +280,43 @@ export default function Player({ file, initialStream, onClose }: Props) {
       </header>
 
       <div ref={stageRef} className="relative flex min-h-0 flex-1 items-center justify-center p-3">
+        {/* Живое ядро фильтра резкости (обновляется на каждый кадр состояния). */}
+        <svg width="0" height="0" aria-hidden className="absolute">
+          <filter id="tz-sharp" colorInterpolationFilters="sRGB">
+            <feConvolveMatrix order="3" preserveAlpha="true" kernelMatrix={sharpKernel} />
+          </filter>
+        </svg>
+
+        {/* Экстра-резкость: зажать и тянуть вверх/вниз; клик — отмена; стрелки на клавиатуре. */}
+        <button
+          type="button"
+          aria-label={ru.player.sharpLive}
+          aria-pressed={sharp > 0}
+          className="absolute top-3 right-3 z-10 rounded-md bg-background/80 p-2 text-muted-foreground shadow-sm transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          style={sharp > 0 ? { color: "var(--primary)" } : undefined}
+          onPointerDown={onSharpDown}
+          onPointerMove={onSharpMove}
+          onPointerUp={onSharpUp}
+          onPointerCancel={onSharpUp}
+          onKeyDown={onSharpKey}
+        >
+          <WandSparkles className="size-4" aria-hidden />
+        </button>
+        {sharpSliderOpen && (
+          <div
+            aria-hidden
+            className="absolute top-12 right-3 z-10 flex w-10 flex-col items-center gap-1 rounded-md border bg-popover p-1.5 shadow-md"
+          >
+            <div className="relative h-32 w-1.5 rounded-full bg-muted">
+              <div
+                className="absolute bottom-0 w-full rounded-full bg-primary"
+                style={{ height: `${sharpPct}%` }}
+              />
+            </div>
+            <span className="text-xs font-medium tabular-nums">+{Math.round(sharp * 100)}%</span>
+          </div>
+        )}
+
         {error ? (
           <p className="max-w-md text-center text-sm text-destructive">
             {ru.player.error}: {error}
@@ -226,7 +337,11 @@ export default function Player({ file, initialStream, onClose }: Props) {
               controls
               autoPlay
               onTimeUpdate={onTimeUpdate}
+              onSeeked={onSeeked}
+              onPlay={onPlayMain}
+              onPause={onPauseMain}
               onLoadedMetadata={onLoadedMetadata}
+              style={sharpFilter}
               className="max-h-full max-w-full"
             />
           </>
@@ -260,6 +375,7 @@ export default function Player({ file, initialStream, onClose }: Props) {
                 muted
                 playsInline
                 onLoadedMetadata={onLoadedMetadata}
+                style={sharpFilter}
                 className="pointer-events-none size-full"
               />
             ) : (

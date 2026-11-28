@@ -9,8 +9,9 @@ const CACHE_SUBDIR: &str = "media";
 const THUMB_OFFSET_SECS: &str = "3";
 /// Ширина миниатюры, px: карточке хватает (DPR2 — 320 css px), кэш и IO заметно легче.
 const THUMB_WIDTH: u32 = 640;
-/// Резкость ~+20% (luma amount 0.4) — применяется перед масштабированием миниатюры.
-const SHARP_FILTER: &str = "unsharp=5:5:0.4";
+/// Резкость (luma amount 1.2): на 640-px миниатюре даёт ~+74% дисперсии лапласиана
+/// (замер 29.11: 0.4 → +25% — незаметно на карточке; 1.5 → +94%, появляются ореолы).
+const SHARP_FILTER: &str = "unsharp=5:5:1.2";
 /// JPEG-качество миниатюр (2–5, меньше = лучше).
 const THUMB_QUALITY: &str = "3";
 /// Кадров в спрайте для hover-прокрутки.
