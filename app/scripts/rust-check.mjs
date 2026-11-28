@@ -1,7 +1,9 @@
 // cargo fmt --check && cargo clippy --all-targets -- -D warnings + cargo test
-// Локальные env-пути rustup/cargo (Scoop) применяются только если существуют — на CI работает дефолтный rustup.
+// Локальные env-пути rustup/cargo (Scoop) вычисляются от домашней папки текущего
+// пользователя — без хардкода имён и путей; на CI работает дефолтный rustup.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -9,8 +11,9 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const cargoDir = path.resolve(here, "../src-tauri");
 
-const scoopRustup = "C:\\Users\\id999\\scoop\\persist\\rustup-msvc\\.rustup";
-const scoopCargo = "C:\\Users\\id999\\scoop\\persist\\rustup-msvc\\.cargo";
+const scoopRoot = path.join(os.homedir(), "scoop", "persist", "rustup-msvc");
+const scoopRustup = path.join(scoopRoot, ".rustup");
+const scoopCargo = path.join(scoopRoot, ".cargo");
 
 const env = { ...process.env };
 if (existsSync(scoopRustup)) env.RUSTUP_HOME = scoopRustup;

@@ -12,6 +12,9 @@ export const api = {
   /** Спрайт из 6 кадров всего клипа для hover-прокрутки превью. */
   getStrip: (file: string, streamIndex: number, durationSecs: number) =>
     invoke<string>("get_media_strip", { file, streamIndex, durationSecs }),
+  /** Remux потока в MP4 в кэше (для плеера); возвращает URL asset-протокола. */
+  getStreamUrl: (file: string, streamIndex: number) =>
+    invoke<string>("get_stream_mp4", { file, streamIndex }).then(mediaUrl),
 };
 
 /** Путь кэша → URL asset-протокола (область ограничена tauri.conf assetProtocol). */

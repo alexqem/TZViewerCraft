@@ -1,4 +1,4 @@
-import { Download, WandSparkles } from "lucide-react";
+import { Download, Play, WandSparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -11,6 +11,7 @@ interface Props {
   file: VideoFile | null;
   sharp: boolean;
   onToggleSharp: (path: string) => void;
+  onPlay: (path: string) => void;
 }
 
 function row(label: string, value: string, mono = false) {
@@ -22,7 +23,7 @@ function row(label: string, value: string, mono = false) {
   );
 }
 
-export function DetailsPanel({ file, sharp, onToggleSharp }: Props) {
+export function DetailsPanel({ file, sharp, onToggleSharp, onPlay }: Props) {
   if (!file) {
     return <p className="text-sm text-muted-foreground">{ru.details.empty}</p>;
   }
@@ -58,6 +59,12 @@ export function DetailsPanel({ file, sharp, onToggleSharp }: Props) {
           <Download className="size-4" aria-hidden />
           {ru.details.export}
         </Button>
+        {isSelectable(file) && (
+          <Button variant="outline" size="sm" onClick={() => onPlay(file.path)}>
+            <Play className="size-4" aria-hidden />
+            {ru.player.play}
+          </Button>
+        )}
         {isSelectable(file) && (
           <Button
             variant={sharp ? "secondary" : "outline"}

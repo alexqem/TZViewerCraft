@@ -23,6 +23,8 @@ interface Props {
   view: ViewType;
   selected: string | null;
   onSelect: (path: string) => void;
+  /** Открыть запись в плеере (двойной клик). */
+  onOpen: (path: string) => void;
   /** Какой поток показывать в превью (следует за фильтром камеры). */
   streamIndex: (file: VideoFile) => number;
   sharp: (path: string) => boolean;
@@ -129,7 +131,7 @@ function Thumb({
   );
 }
 
-export function VideoList({ files, view, selected, onSelect, streamIndex, sharp, onToggleSharp }: Props) {
+export function VideoList({ files, view, selected, onSelect, onOpen, streamIndex, sharp, onToggleSharp }: Props) {
   const selectable = files.filter(isSelectable);
   if (selectable.length === 0) {
     return (
@@ -162,6 +164,7 @@ export function VideoList({ files, view, selected, onSelect, streamIndex, sharp,
                   <button
                     type="button"
                     onClick={() => onSelect(f.path)}
+                    onDoubleClick={() => onOpen(f.path)}
                     aria-pressed={selected === f.path}
                     className={`w-full rounded-lg border p-2 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring ${
                       selected === f.path ? "border-ring bg-accent" : "border-border"
@@ -217,7 +220,7 @@ export function VideoList({ files, view, selected, onSelect, streamIndex, sharp,
       </TableHeader>
       <TableBody>
         {groups.map((g) => (
-          <GroupRows key={g.day} day={g.day} items={g.items} selected={selected} onSelect={onSelect} />
+          <GroupRows key={g.day} day={g.day} items={g.items} selected={selected} onSelect={onSelect} onOpen={onOpen} />
         ))}
       </TableBody>
     </Table>
@@ -229,11 +232,13 @@ function GroupRows({
   items,
   selected,
   onSelect,
+  onOpen,
 }: {
   day: string;
   items: VideoFile[];
   selected: string | null;
   onSelect: (path: string) => void;
+  onOpen: (path: string) => void;
 }) {
   return (
     <>
@@ -246,6 +251,7 @@ function GroupRows({
         <TableRow
           key={f.path}
           onClick={() => onSelect(f.path)}
+          onDoubleClick={() => onOpen(f.path)}
           aria-selected={selected === f.path}
           className={`cursor-pointer ${selected === f.path ? "bg-accent" : ""}`}
         >

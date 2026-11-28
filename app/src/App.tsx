@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, Suspense, lazy } from "react";
 import {
   Monitor,
   Moon,
@@ -28,7 +28,9 @@ import { DetailsPanel } from "@/features/library/DetailsPanel";
 import { LibraryToolbar } from "@/features/library/LibraryToolbar";
 import { VideoList } from "@/features/library/VideoList";
 import { countsOf, selectVisible } from "@/features/library/filtering";
-import { PlayerBar } from "@/features/player/PlayerBar";
+
+/// Плеер ленивый (отдельный chunk): remux+контролы не нужны до первого открытия.
+const Player = lazy(() => import("@/features/player/Player"));
 
 /** Поток превью следует за фильтром камеры: rear → задний, если он есть. */
 function thumbStream(file: VideoFile, camera: CameraFilter): number {
@@ -48,6 +50,8 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   /** Пути, для которых включена резкость миниатюр. */
   const [sharpSet, setSharpSet] = useState<ReadonlySet<string>>(new Set());
+  /** Запись, открытая в плеере (двойной клик). */
+  const [playing, setPlaying] = useState<VideoFile | null>(null);
   const { dark, setDark } = useTheme();
 
   const toggleSharp = useCallback((path: string) => {
@@ -99,6 +103,13 @@ export default function App() {
 
   const selectedFile = files.find((f) => f.path === selected) ?? null;
   const currentDrive = drives.find((d) => d.letter === root) ?? null;
+  const openPlayer = useCallback(
+    (path: string) => {
+      const f = files.find((x) => x.path === path);
+      if (f) setPlaying(f);
+    },
+    [files],
+  );
 
   return (
     <TooltipProvider delayDuration={TOOLTIP_DELAY_MS}>
@@ -178,26 +189,38 @@ export default function App() {
                   view={view}
                   selected={selected}
                   onSelect={setSelected}
+                  onOpen={openPlayer}
                   streamIndex={(f) => thumbStream(f, camera)}
                   sharp={(path) => sharpSet.has(path)}
                   onToggleSharp={toggleSharp}
                 />
               )}
             </ScrollArea>
-
-            {/* Плеер — Phase 3 */}
-            <PlayerBar />
           </main>
 
           {/* Свойства */}
           <aside className="hidden w-72 shrink-0 flex-col border-l p-4 lg:flex">
             <h2 className="mb-3 text-xs font-medium text-muted-foreground">{ru.details.title}</h2>
             <ScrollArea className="min-h-0 flex-1">
-              <DetailsPanel file={selectedFile} sharp={selectedFile ? sharpSet.has(selectedFile.path) : false} onToggleSharp={toggleSharp} />
+              <DetailsPanel
+                file={selectedFile}
+                sharp={selectedFile ? sharpSet.has(selectedFile.path) : false}
+                onToggleSharp={toggleSharp}
+                onPlay={openPlayer}
+              />
             </ScrollArea>
           </aside>
         </div>
         <Toaster position="bottom-right" theme={dark ? "dark" : "light"} />
+        {playing && (
+          <Suspense fallback={null}>
+            <Player
+              file={playing}
+              initialStream={thumbStream(playing, camera)}
+              onClose={() => setPlaying(null)}
+            />
+          </Suspense>
+        )}
       </div>
     </TooltipProvider>
   );

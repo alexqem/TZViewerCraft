@@ -53,6 +53,17 @@ async fn get_media_strip(
     .map_err(|e| e.to_string())?
 }
 
+/// Remux видеопотока в MP4 для плеера (кэш, без перекодирования).
+#[tauri::command]
+async fn get_stream_mp4(file: String, stream_index: u32) -> Result<String, String> {
+    let path = PathBuf::from(&file);
+    tauri::async_runtime::spawn_blocking(move || {
+        media::make_stream_mp4(&path, stream_index).map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -63,7 +74,8 @@ pub fn run() {
             scan_dashcam_card,
             cleanup_dashcam_card,
             get_media_thumb,
-            get_media_strip
+            get_media_strip,
+            get_stream_mp4
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

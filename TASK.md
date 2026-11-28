@@ -2,8 +2,10 @@
 
 **Версия:** 1.0 · **Дата:** 2026-11-28
 **Для:** другой (более сильной) модели, которая будет продолжить работу с того же рабочего каталога.
-**Главный документ:** `C:\Users\id999\Documents\projects\TZViewer\plan.md` (прочитать ЦЕЛИКОМ первым делом).
-**Этот файл:** `C:\Users\id999\Documents\projects\TZViewer\TASK.md`.
+
+**Обозначения путей:** `<ROOT>` — корень этого репозитория (где лежит `plan.md`), `~` — домашняя папка текущего пользователя, `%TEMP%` — системная временная папка. Конкретные имена пользователей в документации не встречаются.
+**Главный документ:** `<ROOT>\plan.md` (прочитать ЦЕЛИКОМ первым делом).
+**Этот файл:** `<ROOT>\TASK.md`.
 
 ---
 
@@ -12,7 +14,7 @@
 1. Прочитать `plan.md` целиком — там уже проделано REA-расследование, выбран стек и набросан интерфейс.
 2. Прочитать этот файл `TASK.md`.
 3. Загрузить скиллы: `reverse-engineer-anything` и `impeccable`.
-4. В каталоге проекта выполнить `impeccable context` ( launcher: `C:\Users\id999\.config\opencode\skills\impeccable\scripts\impeccable.cmd` ). Ожидаемый результат уже известен: `NO_PRODUCT_MD`, `hasVisualImplementation: false` → это greenfield, перед кодом нужны `init` и `shape`/`new-work`.
+4. В каталоге проекта выполнить `impeccable context` ( launcher: `~\.config\opencode\skills\impeccable\scripts\impeccable.cmd` ). Ожидаемый результат уже известен: `NO_PRODUCT_MD`, `hasVisualImplementation: false` → это greenfield, перед кодом нужны `init` и `shape`/`new-work`.
 5. Проверить REA: `binary_session({})`. Сервер уже жив (`rea` 6.10.1, 263 инструмента), **не переустанавливать** и не повторять уже сделанные проверки.
 6. Задать пользователю три открытых вопроса из §7. Если пользователь явно сказал «продолжай по рекомендации» — принять значения по умолчанию из §7 и двигаться дальше, не спрашивая на каждом шаге.
 
@@ -42,16 +44,16 @@
 
 ---
 
-## 2. Ссылки на имеющиеся вещи (абсолютные пути)
+## 2. Ссылки на имеющиеся вещи (пути)
 
 ### 2.1 Рабочий каталог и цель исследования
 
 | Что | Путь |
 |---|---|
-| Проект / рабочая папка | `C:\Users\id999\Documents\projects\TZViewer` |
-| План | `C:\Users\id999\Documents\projects\TZViewer\plan.md` |
-| Это ТЗ | `C:\Users\id999\Documents\projects\TZViewer\TASK.md` |
-| Инсталлятор (НЕ трогать) | `C:\Users\id999\Documents\projects\TZViewer\setup.exe` |
+| Проект / рабочая папка | `<ROOT>` |
+| План | `<ROOT>\plan.md` |
+| Это ТЗ | `<ROOT>\TASK.md` |
+| Инсталлятор (НЕ трогать) | `<ROOT>\setup.exe` |
 | Установленное приложение (НЕ трогать) | `C:\Program Files (x86)\TZ Viewer\TZ-D205W\Viewer.exe` |
 | Каталог приложения | `C:\Program Files (x86)\TZ Viewer\TZ-D205W\` |
 | Карта регистратора (НЕ трогать) | `H:\` |
@@ -60,23 +62,23 @@
 
 | Что | Путь / команда |
 |---|---|
-| REA skill | `C:\Users\id999\.agents\skills\reverse-engineer-anything\SKILL.md` |
-| Impeccable skill | `C:\Users\id999\.config\opencode\skills\impeccable\SKILL.md` |
-| Impeccable launcher | `C:\Users\id999\.config\opencode\skills\impeccable\scripts\impeccable.cmd` |
-| Impeccable reference | `C:\Users\id999\.config\opencode\skills\impeccable\reference\` (важно: `craft-floor.md`, `new-work.md`, `shape.md`, `critique.md`, `audit.md`) |
-| Browser skill | `C:\Users\id999\.config\opencode\skills\browser\SKILL.md` (MCP `browse`) |
-| Baidu OCR skill | `C:\Users\id999\.config\opencode\skills\baidu-ocr\SKILL.md` |
-| Глобальный конфиг OpenCode | `C:\Users\id999\.config\opencode\opencode.jsonc` (содержит `mcp.rea` и `mcp["baidu-ocr"]`) |
-| Node / CLI | `C:\Users\id999\scoop\apps\nodejs-lts\current\node.exe` (v26.13.1), `rea` глобально (`rea-agents@6.10.1`) |
+| REA skill | `~\.agents\skills\reverse-engineer-anything\SKILL.md` |
+| Impeccable skill | `~\.config\opencode\skills\impeccable\SKILL.md` |
+| Impeccable launcher | `~\.config\opencode\skills\impeccable\scripts\impeccable.cmd` |
+| Impeccable reference | `~\.config\opencode\skills\impeccable\reference\` (важно: `craft-floor.md`, `new-work.md`, `shape.md`, `critique.md`, `audit.md`) |
+| Browser skill | `~\.config\opencode\skills\browser\SKILL.md` (MCP `browse`) |
+| Baidu OCR skill | `~\.config\opencode\skills\baidu-ocr\SKILL.md` |
+| Глобальный конфиг OpenCode | `~\.config\opencode\opencode.jsonc` (содержит `mcp.rea` и `mcp["baidu-ocr"]`) |
+| Node / CLI | `node` (v26+, в `PATH`), `rea` глобально (`rea-agents@6.10.1`) |
 
 ### 2.3 Уже сохранённые результаты анализа (не пересчитывать без нужды)
 
 | Что | Путь |
 |---|---|
-| REA evidence bundle | `C:\Users\id999\AppData\Local\Temp\opencode\rea-evidence.json` (+ `.reset.json`) |
-| Строки setup.exe / Viewer.exe / Uninstall.exe | `C:\Users\id999\AppData\Local\Temp\opencode\strings\*.strings.txt` |
-| Японские строки (3 варианта экстракции) | `C:\Users\id999\AppData\Local\Temp\opencode\strings\Viewer.exe.jp*.txt` |
-| Скрипты анализа | `C:\Users\id999\AppData\Local\Temp\opencode\extract_strings.py`, `avi_info.py`, `jp_strings2.py`, `jp_strings3.py`, `unshift.py`, `unshift2.py` |
+| REA evidence bundle | `%TEMP%\opencode\rea-evidence.json` (+ `.reset.json`) |
+| Строки setup.exe / Viewer.exe / Uninstall.exe | `%TEMP%\opencode\strings\*.strings.txt` |
+| Японские строки (3 варианта экстракции) | `%TEMP%\opencode\strings\Viewer.exe.jp*.txt` |
+| Скрипты анализа | `%TEMP%\opencode\extract_strings.py`, `avi_info.py`, `jp_strings2.py`, `jp_strings3.py`, `unshift.py`, `unshift2.py` |
 
 ---
 
@@ -178,7 +180,7 @@ AVI содержит **две независимые H264-видеодорожк
 - **Phase 5 — локализация и отчёт ДТП:** `ru.json`, перевод полей, `impeccable clarify`/`harden`.
 - **Phase 6 — ревью и упаковка:** `impeccable critique`/`audit`/`detect`, проверка 1366×768 и 1920×1080, сборка.
 
-**Ожидаемый результат:** рабочий код в `C:\Users\id999\Documents\projects\TZViewer`, а не ещё один план. Если пользователь явно попросит только план — ограничиться уточнением `plan.md`.
+**Ожидаемый результат:** рабочий код в `<ROOT>`, а не ещё один план. Если пользователь явно попросит только план — ограничиться уточнением `plan.md`.
 
 ---
 
@@ -199,17 +201,17 @@ AVI содержит **две независимые H264-видеодорожк
 ### Вариант А — если у модели есть доступ к тем же файлам (рекомендуется)
 
 ```
-Прочитай целиком C:\Users\id999\Documents\projects\TZViewer\TASK.md и C:\Users\id999\Documents\projects\TZViewer\plan.md. Это готовое ТЗ и план расследования проекта TZViewerCraft: нужно сделать русскоязычный видеоплеер для регистратора TZ-D205W с удобным интерфейсом в стиле shadcn/ui, сортировками, выбором папки с флешки, кнопкой безопасного форматирования, ускоренным плеером, авторазделением инцидентов (~25 с) и непрерывной записи (~60 с), переключателем передней/задней камеры с отдельной сортировкой задней камеры и корректной работой при её отсутствии.
+Прочитай целиком <ROOT>\TASK.md и <ROOT>\plan.md. Это готовое ТЗ и план расследования проекта TZViewerCraft: нужно сделать русскоязычный видеоплеер для регистратора TZ-D205W с удобным интерфейсом в стиле shadcn/ui, сортировками, выбором папки с флешки, кнопкой безопасного форматирования, ускоренным плеером, авторазделением инцидентов (~25 с) и непрерывной записи (~60 с), переключателем передней/задней камеры с отдельной сортировкой задней камеры и корректной работой при её отсутствии.
 
 Сначала задай пользователю три вопроса из раздела 7 TASK.md. Если он скажет «по рекомендации», прими значения по умолчанию из раздела 7 и продолжай без лишних вопросов.
 
 Загрузи скиллы reverse-engineer-anything и impeccable, выполни impeccable context в каталоге проекта. REA MCP уже настроен и работает — не переустанавливай и не повторяй старые проверки; используй сохранённый evidence bundle из раздела 2.3.
 
-Далее работай по фазам из раздела 8, обновляя plan.md. Код пиши в C:\Users\id999\Documents\projects\TZViewer. Не трогай setup.exe, установленное приложение и диск H:\. Все ответы — на русском. Различай наблюдения, предположения и неизвестное. Перед UI-правками читай craft-floor.md, после — impeccable detect.
+Далее работай по фазам из раздела 8, обновляя plan.md. Код пиши в <ROOT>. Не трогай setup.exe, установленное приложение и диск H:\. Все ответы — на русском. Различай наблюдения, предположения и неизвестное. Перед UI-правками читай craft-floor.md, после — impeccable detect.
 ```
 
 ### Вариант Б — компактный, если нужно короткое сообщение
 
 ```
-Возьми за основу TASK.md и plan.md из C:\Users\id999\Documents\projects\TZViewer (прочитай оба целиком). Реализуй русскоязычный Tauri+React+shadcn/ui вьюер для TZ-D205W: категории События/Непрерывная/Снимки, сортировки, выбор папки с флешки, безопасное форматирование, плеер 0.25–4× с покадровым переходом, разделение инцидентов (~25 с) и непрерывной записи (~60 с), переключатель камер с отдельной сортировкой задней. Сначала уточни 3 вопроса из §7. Не трогай setup.exe, installed app и H:\. Отвечай по-русски.
+Возьми за основу TASK.md и plan.md из <ROOT> (прочитай оба целиком). Реализуй русскоязычный Tauri+React+shadcn/ui вьюер для TZ-D205W: категории События/Непрерывная/Снимки, сортировки, выбор папки с флешки, безопасное форматирование, плеер 0.25–4× с покадровым переходом, разделение инцидентов (~25 с) и непрерывной записи (~60 с), переключатель камер с отдельной сортировкой задней. Сначала уточни 3 вопроса из §7. Не трогай setup.exe, installed app и H:\. Отвечай по-русски.
 ```

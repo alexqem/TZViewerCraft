@@ -127,6 +127,23 @@ pub fn make_strip(file: &Path, stream_index: u32, duration_secs: f64) -> Result<
     exists_or_run(&key, "jpg", args)
 }
 
+/// Remux выбранного видеопотока AVI в MP4 в кэше (копирование потоков, без перекодирования).
+/// faststart переносит moov в начало — вебвью может начать воспроизведение по range-запросам.
+pub fn make_stream_mp4(file: &Path, stream_index: u32) -> Result<PathBuf, String> {
+    let key = format!("mp4|{}|{stream_index}", file.display());
+    let args = vec![
+        "-i".to_string(),
+        file.to_string_lossy().into_owned(),
+        "-map".into(),
+        format!("0:v:{stream_index}"),
+        "-c".into(),
+        "copy".into(),
+        "-movflags".into(),
+        "+faststart".into(),
+    ];
+    exists_or_run(&key, "mp4", args)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,5 +184,27 @@ mod tests {
         // Кэш переиспользуется: повторный вызов не пересоздаёт файл (тот же путь).
         let t2 = make_thumb(&sample, 0, false).expect("thumb2");
         assert_eq!(t, t2);
+    }
+
+    /// Read-only для карты, запись — только в кэш. Запуск: cargo test -- --ignored
+    #[test]
+    #[ignore = "требует вставленной карты регистратора"]
+    fn remuxes_real_stream_to_mp4() {
+        let nef = Path::new(r"H:\EVENT");
+        let mut sample = None;
+        if let Ok(entries) = std::fs::read_dir(nef) {
+            for e in entries.flatten() {
+                if e.file_name().to_string_lossy().starts_with("NEF_") {
+                    sample = Some(e.path());
+                    break;
+                }
+            }
+        }
+        let sample = sample.expect("нет NEF на карте");
+        let mp4 = make_stream_mp4(&sample, 0).expect("mp4");
+        assert!(mp4.exists() && std::fs::metadata(&mp4).unwrap().len() > 0);
+        // Кэш переиспользуется.
+        let mp42 = make_stream_mp4(&sample, 0).expect("mp42");
+        assert_eq!(mp4, mp42);
     }
 }

@@ -12,3 +12,12 @@ app/src-tauri/gen/
 
 # Исследовательский бинарник (не публикуем)
 setup.exe
+
+# Логи, IDE, система
+*.log
+.idea/
+.DS_Store
+Thumbs.db
+
+# Покрытие тестов (если будет включено)
+app/coverage/
