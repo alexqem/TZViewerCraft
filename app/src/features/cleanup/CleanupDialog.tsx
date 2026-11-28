@@ -22,16 +22,19 @@ import { toast } from "sonner";
 interface Props {
   root: string;
   onDone: () => void;
+  /** events = только инциденты (EVENT); recordings = EVENT + INFINITE. */
+  mode: "events" | "recordings";
 }
 
-export function CleanupDialog({ root, onDone }: Props) {
+export function CleanupDialog({ root, onDone, mode }: Props) {
   const [includeCaptures, setIncludeCaptures] = useState(false);
   const [busy, setBusy] = useState(false);
+  const eventsOnly = mode === "events";
 
   async function run() {
     setBusy(true);
     try {
-      const s = await api.cleanupRecordings(root, includeCaptures);
+      const s = await api.cleanupRecordings(root, includeCaptures, eventsOnly);
       toast.success(ru.cleanup.done(s.deleted_files, formatBytes(s.freed_bytes)));
       onDone();
     } catch (e) {
@@ -46,13 +49,15 @@ export function CleanupDialog({ root, onDone }: Props) {
       <AlertDialogTrigger asChild>
         <Button variant="destructive" size="sm" className="w-full">
           <Trash2 className="size-4" aria-hidden />
-          {ru.details.cleanup}
+          {eventsOnly ? ru.cleanup.eventsButton : ru.details.cleanup}
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{ru.cleanup.title}</AlertDialogTitle>
-          <AlertDialogDescription>{ru.cleanup.description}</AlertDialogDescription>
+          <AlertDialogTitle>{eventsOnly ? ru.cleanup.eventsTitle : ru.cleanup.title}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {eventsOnly ? ru.cleanup.eventsDescription : ru.cleanup.description}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="flex items-center gap-2">
           <Checkbox

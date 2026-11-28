@@ -33,8 +33,18 @@ fn scan_dashcam_card(root: String) -> Result<Vec<VideoFile>, String> {
 }
 
 #[tauri::command]
-fn cleanup_dashcam_card(root: String, include_captures: bool) -> Result<CleanupSummary, String> {
-    cleanup_recordings(&PathBuf::from(&root), include_captures)
+fn cleanup_dashcam_card(
+    root: String,
+    include_captures: bool,
+    events_only: bool,
+) -> Result<CleanupSummary, String> {
+    cleanup_recordings(&PathBuf::from(&root), include_captures, events_only)
+}
+
+/// Очистка буфера CAPTURE (PIC_*.TMP): только для распознанной карты.
+#[tauri::command]
+fn cleanup_capture_buffer(root: String) -> Result<usize, String> {
+    scanner::cleanup_capture_buffer(&PathBuf::from(&root))
 }
 
 /// Миниатюра потока (вариант sharp = +резкость) в кэше; блокирующий ffmpeg — в отдельном потоке.
@@ -85,6 +95,7 @@ pub fn run() {
             list_removable_drives,
             scan_dashcam_card,
             cleanup_dashcam_card,
+            cleanup_capture_buffer,
             get_media_thumb,
             get_media_strip,
             get_stream_mp4,

@@ -98,6 +98,14 @@ export default function App() {
       const dashcam = d.find((x) => x.is_dashcam);
       if (dashcam) {
         setRoot((cur) => cur ?? dashcam.letter);
+        // Очистка служебного буфера захвата (PIC_*.TMP) — по решению владельца
+        // приложения: буфер создаётся регистратором и не влияет на записи.
+        try {
+          const n = await api.cleanupCaptures(dashcam.letter);
+          if (n > 0) toast.info(ru.cleanup.captureDone(n));
+        } catch {
+          // Буфер — не записи: молча продолжаем сканирование.
+        }
         scan(dashcam.letter);
       }
     })();
@@ -201,7 +209,12 @@ export default function App() {
             </nav>
             <div className="mt-auto space-y-2">
               <Separator />
-              {root && <CleanupDialog root={root} onDone={() => root && scan(root)} />}
+              {root && (
+                <>
+                  <CleanupDialog root={root} onDone={() => root && scan(root)} mode="events" />
+                  <CleanupDialog root={root} onDone={() => root && scan(root)} mode="recordings" />
+                </>
+              )}
             </div>
           </aside>
 
@@ -242,14 +255,17 @@ export default function App() {
           {/* Свойства */}
           <aside className="hidden w-72 shrink-0 flex-col border-l p-4 lg:flex">
             <h2 className="mb-3 text-xs font-medium text-muted-foreground">{ru.details.title}</h2>
-            <ScrollArea className="min-h-0 flex-1">
+            {/* ScrollArea здесь нельзя: Radix рендерит контент как display:table —
+                таблица растягивается по max-content ряда кнопок и уводит значения
+                за край окна. Обычный вертикальный overflow — честная ширина панели. */}
+            <div className="min-h-0 flex-1 overflow-y-auto">
               <DetailsPanel
                 file={selectedFile}
                 sharp={selectedFile ? sharpSet.has(selectedFile.path) : false}
                 onToggleSharp={toggleSharp}
                 onPlay={openPlayer}
               />
-            </ScrollArea>
+            </div>
           </aside>
         </div>
         <Toaster position="bottom-right" theme={dark ? "dark" : "light"} />

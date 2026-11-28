@@ -502,8 +502,12 @@ pub fn scan_card(root: &Path) -> Vec<VideoFile> {
     out
 }
 
-/// Очистка записей: удаляет *.AVI в EVENT/INFINITE, опционально PIC_*.TMP в CAPTURE.
-pub fn cleanup_recordings(root: &Path, include_captures: bool) -> Result<CleanupSummary, String> {
+/// Очистка записей: удаляет *.AVI в EVENT/INFINITE (или только EVENT), опционально PIC_*.TMP в CAPTURE.
+pub fn cleanup_recordings(
+    root: &Path,
+    include_captures: bool,
+    events_only: bool,
+) -> Result<CleanupSummary, String> {
     if !is_dashcam_card(root) {
         return Err(ERR_NOT_DASHCAM.into());
     }
@@ -511,7 +515,12 @@ pub fn cleanup_recordings(root: &Path, include_captures: bool) -> Result<Cleanup
         deleted_files: 0,
         freed_bytes: 0,
     };
-    for dir in VIDEO_DIRS.iter().map(|d| root.join(d)) {
+    let dirs: [&str; 2] = if events_only {
+        ["EVENT", ""]
+    } else {
+        VIDEO_DIRS
+    };
+    for dir in dirs.iter().filter(|d| !d.is_empty()).map(|d| root.join(d)) {
         let entries = match fs::read_dir(&dir) {
             Ok(e) => e,
             Err(_) => continue,
@@ -559,6 +568,29 @@ pub fn cleanup_recordings(root: &Path, include_captures: bool) -> Result<Cleanup
         }
     }
     Ok(summary)
+}
+
+/// Очистка служебного буфера захвата: удаляет PIC_*.TMP в CAPTURE (только на карте регистратора).
+/// Буфер создаётся самим регистратором под функцию «снимок» и пересоздаётся им при необходимости.
+pub fn cleanup_capture_buffer(root: &Path) -> Result<usize, String> {
+    if !is_dashcam_card(root) {
+        return Err(ERR_NOT_DASHCAM.into());
+    }
+    let mut deleted = 0usize;
+    if let Ok(entries) = fs::read_dir(root.join(CAPTURE_DIR)) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let is_pic = entry.file_name().to_string_lossy().starts_with("PIC_");
+            let is_tmp = path
+                .extension()
+                .map(|e| e.eq_ignore_ascii_case("tmp"))
+                .unwrap_or(false);
+            if is_pic && is_tmp && path.is_file() && fs::remove_file(&path).is_ok() {
+                deleted += 1;
+            }
+        }
+    }
+    Ok(deleted)
 }
 
 /// Удаление одиночной записи в корзину (SHFileOperation, FOF_ALLOWUNDO).

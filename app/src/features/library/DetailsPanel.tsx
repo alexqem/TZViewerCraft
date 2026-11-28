@@ -49,8 +49,7 @@ export function DetailsPanel({ file, sharp, onToggleSharp, onPlay }: Props) {
         )}
         {row(ru.details.audio, ru.details.noAudio)}
       </dl>
-      <div className="flex flex-wrap gap-1.5">
-        {isSelectable(file) && hasStreamInfo(file) && !hasRear(file) && (
+      <div className="flex flex-wrap gap-1.5">        {isSelectable(file) && hasStreamInfo(file) && !hasRear(file) && (
           <Badge variant="outline" className="text-muted-foreground">
             {ru.player.noRear}
           </Badge>
@@ -62,7 +61,7 @@ export function DetailsPanel({ file, sharp, onToggleSharp, onPlay }: Props) {
         )}
       </div>
       <Separator />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" className="flex-1" disabled>
           <Download className="size-4" aria-hidden />
           {ru.details.export}

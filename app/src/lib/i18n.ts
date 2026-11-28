@@ -64,10 +64,15 @@ export const ru = {
     confirm: "Удалить видеозаписи",
     description:
       "Будут удалены только файлы .AVI в EVENT и INFINITE. Конфигурация (__SYSTEM.CFG, VERSION.TXT) и остальные файлы не изменяются.",
+    eventsButton: "Очистить инциденты…",
+    eventsTitle: "Очистить инциденты?",
+    eventsDescription:
+      "Будут удалены только файлы .AVI инцидентов в EVENT. Непрерывная запись (INFINITE), конфигурация и остальные файлы не изменяются.",
     includeCaptures: "Также удалить служебные файлы CAPTURE (PIC_*.TMP)",
     cancel: "Отмена",
     done: (files: number, freed: string) =>
       `Удалено файлов: ${files}, освобождено ${freed}`,
+    captureDone: (files: number) => `Буфер CAPTURE очищен: ${files} файл(ов)`,
   },
   delete: {
     title: "Удалить запись?",
