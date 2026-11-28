@@ -111,7 +111,12 @@ export default function Player({ file, initialStream, onClose }: Props) {
 
   const onLoadedMetadata = useCallback(() => {
     const v = videoRef.current;
-    if (v) v.playbackRate = speed;
+    if (v) {
+      v.playbackRate = speed;
+      // Автоплей unmuted блокируется политикой браузера: явная попытка после
+      // жеста пользователя (двойной клик уже дал activation странице).
+      v.play().catch(() => {});
+    }
     const p = pipVideoRef.current;
     if (p) p.playbackRate = speed;
   }, [speed]);
