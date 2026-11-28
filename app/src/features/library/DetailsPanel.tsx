@@ -17,8 +17,16 @@ interface Props {
 function row(label: string, value: string, mono = false) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={`truncate text-right text-sm tabular-nums ${mono ? "font-mono text-xs" : ""}`}>{value}</dd>
+      <dt className="shrink-0 text-xs text-muted-foreground">{label}</dt>
+      {/* select-text + title: значение видно, копируется целиком (в т.ч. длинный путь). */}
+      <dd
+        title={value}
+        className={`min-w-0 flex-1 text-right text-sm tabular-nums select-text text-foreground ${
+          mono ? "font-mono text-xs" : ""
+        }`}
+      >
+        {value}
+      </dd>
     </div>
   );
 }

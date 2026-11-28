@@ -13,7 +13,7 @@ import { Separator } from "@/components/ui/separator";
 import { hasRear, REAR_STREAM_INDEX } from "@/lib/classification";
 import { ru } from "@/lib/i18n";
 import type { VideoFile } from "@/lib/types";
-import { api } from "@/lib/api";
+import { streamUrl } from "@/features/library/media";
 
 /// Варианты скорости: 0.25–4× (ТЗ).
 export const SPEEDS = [0.25, 0.5, 1, 2, 4] as const;
@@ -37,21 +37,29 @@ export default function Player({ file, initialStream, onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [speed, setSpeed] = useState(1);
   const [ab, setAb] = useState<{ a: number | null; b: number | null }>({ a: null, b: null });
+  const [elapsed, setElapsed] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
 
-  // Remux выбранного потока (лениво, повторно берётся из кэша).
+  // Remux выбранного потока (лениво, повторно берётся из кэша и in-flight).
   useEffect(() => {
     let alive = true;
     setUrl(null);
     setError(null);
-    api
-      .getStreamUrl(file.path, stream)
+    setElapsed(0);
+    streamUrl(file, stream)
       .then((u) => alive && setUrl(u))
       .catch((e) => alive && setError(String(e)));
     return () => {
       alive = false;
     };
-  }, [file.path, stream]);
+  }, [file, stream]);
+
+  // Честный прогресс ожидания remux: счётчик секунд вместо вечного спиннера.
+  useEffect(() => {
+    if (url || error) return;
+    const t = setInterval(() => setElapsed((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [url, error]);
 
   // A–B: по достижении B — возврат к A (хендлер, чтобы переживать смену src без эффектов).
   const onTimeUpdate = useCallback(() => {
@@ -129,7 +137,9 @@ export default function Player({ file, initialStream, onClose }: Props) {
         ) : !url ? (
           <div className="flex flex-col items-center gap-2 text-muted-foreground">
             <Loader2 className="size-6 animate-spin" aria-hidden />
-            <p className="text-sm">{ru.player.preparing}</p>
+            <p className="text-sm">
+              {ru.player.preparing} {elapsed} с
+            </p>
           </div>
         ) : (
           <>

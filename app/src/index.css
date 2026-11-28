@@ -127,4 +127,9 @@
   html {
     @apply font-sans;
     }
+  /* Выделение текста — из палитры, а не дефолт браузера (видно в обеих темах). */
+  ::selection {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
 }

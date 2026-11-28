@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 /// Каталог кэша: %LOCALAPPDATA%\TZViewer\media.
 const CACHE_DIRNAME: &str = "TZViewer";
@@ -20,6 +21,22 @@ const FNV_PRIME: u64 = 0x100000001b3;
 /// CREATE_NO_WINDOW: ffmpeg не должен мигать консолью.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// Отметка источника для ключа кэша: size + mtime. После перезаписи файла
+/// ключ меняется — устаревший кадр не отдаётся как валидный.
+fn source_stamp(file: &Path) -> String {
+    let m = match std::fs::metadata(file) {
+        Ok(m) => m,
+        Err(_) => return "0|0".into(),
+    };
+    let mtime = m
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    format!("{}|{}", m.len(), mtime)
+}
+
 fn fnv1a(bytes: &[u8]) -> u64 {
     let mut h = FNV_OFFSET;
     for &b in bytes {
@@ -39,7 +56,22 @@ fn cache_path(key: &str, ext: &str) -> Result<PathBuf, String> {
     Ok(cache_dir()?.join(format!("{:016x}.{}", fnv1a(key.as_bytes()), ext)))
 }
 
-fn run_ffmpeg(args: &[&str]) -> Result<(), String> {
+/// Очереди ffmpeg: не больше двух процессов — по одному в «медленной» (миниатюры/спрайты)
+/// и «быстрой» (remux для плеера) очереди. Remux не ждёт очередь спрайтов.
+fn lane_media() -> &'static Mutex<()> {
+    static LANE: OnceLock<Mutex<()>> = OnceLock::new();
+    LANE.get_or_init(|| Mutex::new(()))
+}
+
+fn lane_player() -> &'static Mutex<()> {
+    static LANE: OnceLock<Mutex<()>> = OnceLock::new();
+    LANE.get_or_init(|| Mutex::new(()))
+}
+
+fn run_ffmpeg(args: &[&str], lane: &Mutex<()>) -> Result<(), String> {
+    let _guard = lane
+        .lock()
+        .map_err(|_| "очередь ffmpeg отравлена".to_string())?;
     let mut cmd = std::process::Command::new("ffmpeg");
     cmd.args(args)
         .args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
@@ -61,27 +93,60 @@ fn run_ffmpeg(args: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
-fn exists_or_run(key: &str, ext: &str, args: Vec<String>) -> Result<PathBuf, String> {
-    let path = cache_path(key, ext)?;
-    if !path.exists() {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        let out = path.to_string_lossy().into_owned();
-        // run_ffmpeg сам задаёт программу; argv — только опции и выходной файл.
-        let mut argv: Vec<&str> = args.iter().map(String::as_str).collect();
-        argv.extend(["-y", out.as_str()]);
-        run_ffmpeg(&argv)?;
+/// Файл кэша валиден, только если существует и непуст: пустой файл — след
+/// прерванной записи, он обязан пересоздаваться.
+fn cache_valid(path: &Path) -> bool {
+    match std::fs::metadata(path) {
+        Ok(m) => m.len() > 0,
+        Err(_) => false,
     }
+}
+
+fn exists_or_run(
+    key: &str,
+    ext: &str,
+    lane: &Mutex<()>,
+    args: Vec<String>,
+) -> Result<PathBuf, String> {
+    let path = cache_path(key, ext)?;
+    // Валиден только непустой файл: пустой — след прерванной записи, пересоздаём.
+    if cache_valid(&path) {
+        return Ok(path);
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    // Атомарная запись: ffmpeg пишет во временный файл, успешный и непустой
+    // переименовывается в финальный путь. Прерванная запись не «остаётся навсегда».
+    let tmp = path.with_extension(format!("{ext}.{}.part", std::process::id()));
+    let tmp_arg = tmp.to_string_lossy().into_owned();
+    // run_ffmpeg сам задаёт программу; argv — только опции и выходной файл.
+    let mut argv: Vec<&str> = args.iter().map(String::as_str).collect();
+    argv.extend(["-y", tmp_arg.as_str()]);
+    let mut result = run_ffmpeg(&argv, lane);
+    if result.is_ok() && !cache_valid(&tmp) {
+        result = Err("ffmpeg не создал непустой файл".into());
+    }
+    if result.is_ok() {
+        match std::fs::rename(&tmp, &path) {
+            Ok(()) => {}
+            // Гонка двух вызовов: второй проиграл rename, но файл уже готов.
+            Err(_) if cache_valid(&path) => {}
+            Err(e) => result = Err(e.to_string()),
+        }
+    }
+    let _ = std::fs::remove_file(&tmp);
+    result?;
     Ok(path)
 }
 
 /// Миниатюра (кадр потока) или её резкая версия в кэше.
 pub fn make_thumb(file: &Path, stream_index: u32, sharp: bool) -> Result<PathBuf, String> {
     let key = format!(
-        "thumb|{}|{stream_index}|{sharp}|{}",
+        "thumb|{}|{stream_index}|{sharp}|{}|{}",
         file.display(),
-        THUMB_OFFSET_SECS
+        THUMB_OFFSET_SECS,
+        source_stamp(file)
     );
     let file_arg = file.to_string_lossy().into_owned();
     let mut args: Vec<String> = vec![
@@ -98,7 +163,7 @@ pub fn make_thumb(file: &Path, stream_index: u32, sharp: bool) -> Result<PathBuf
         args.extend(["-vf".into(), SHARP_FILTER.into()]);
     }
     args.extend(["-q:v".into(), THUMB_QUALITY.into()]);
-    exists_or_run(&key, "jpg", args)
+    exists_or_run(&key, "jpg", lane_media(), args)
 }
 
 /// Спрайт STRIP_TILES×1 кадров всего потока для hover-прокрутки.
@@ -108,8 +173,9 @@ pub fn make_strip(file: &Path, stream_index: u32, duration_secs: f64) -> Result<
     }
     let dur = format!("{:.3}", duration_secs);
     let key = format!(
-        "strip|{}|{stream_index}|{dur}|{STRIP_TILES}|{STRIP_TILE_WIDTH}",
-        file.display()
+        "strip|{}|{stream_index}|{dur}|{STRIP_TILES}|{STRIP_TILE_WIDTH}|{}",
+        file.display(),
+        source_stamp(file)
     );
     let vf = format!("fps={STRIP_TILES}/{dur},scale={STRIP_TILE_WIDTH}:-1,tile={STRIP_TILES}x1");
     let args = vec![
@@ -124,13 +190,18 @@ pub fn make_strip(file: &Path, stream_index: u32, duration_secs: f64) -> Result<
         "-q:v".into(),
         THUMB_QUALITY.into(),
     ];
-    exists_or_run(&key, "jpg", args)
+    exists_or_run(&key, "jpg", lane_media(), args)
 }
 
 /// Remux выбранного видеопотока AVI в MP4 в кэше (копирование потоков, без перекодирования).
 /// faststart переносит moov в начало — вебвью может начать воспроизведение по range-запросам.
+/// Отдельная «быстрая» очередь: remux не ждёт очередь миниатюр/спрайтов.
 pub fn make_stream_mp4(file: &Path, stream_index: u32) -> Result<PathBuf, String> {
-    let key = format!("mp4|{}|{stream_index}", file.display());
+    let key = format!(
+        "mp4|{}|{stream_index}|{}",
+        file.display(),
+        source_stamp(file)
+    );
     let args = vec![
         "-i".to_string(),
         file.to_string_lossy().into_owned(),
@@ -141,7 +212,7 @@ pub fn make_stream_mp4(file: &Path, stream_index: u32) -> Result<PathBuf, String
         "-movflags".into(),
         "+faststart".into(),
     ];
-    exists_or_run(&key, "mp4", args)
+    exists_or_run(&key, "mp4", lane_player(), args)
 }
 
 #[cfg(test)]
@@ -160,6 +231,32 @@ mod tests {
         let a = cache_path("thumb|x|0|false|3", "jpg").unwrap();
         let b = cache_path("thumb|x|0|true|3", "jpg").unwrap();
         assert_ne!(a, b);
+    }
+
+    /// Штамп источника различает размер (перезаписанный файл = другой ключ).
+    #[test]
+    fn source_stamp_depends_on_size() {
+        let dir = std::env::temp_dir().join("tzviewer_stamp_test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.bin");
+        let b = dir.join("b.bin");
+        std::fs::write(&a, [0u8; 10]).unwrap();
+        std::fs::write(&b, [0u8; 20]).unwrap();
+        assert_ne!(source_stamp(&a), source_stamp(&b));
+        // Отсутствующий файл — валидный нейтральный штамп, не паника.
+        assert!(!source_stamp(&dir.join("missing.bin")).is_empty());
+    }
+
+    /// Пустой файл кэша невалиден (след прерванной записи должен пересоздаваться).
+    #[test]
+    fn empty_cache_file_is_invalid() {
+        let dir = std::env::temp_dir().join("tzviewer_valid_test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("empty.jpg");
+        std::fs::write(&p, []).unwrap();
+        assert!(!cache_valid(&p));
+        std::fs::write(&p, [1, 2, 3]).unwrap();
+        assert!(cache_valid(&p));
     }
 
     /// Read-only для карты, запись — только в кэш. Запуск: cargo test -- --ignored
