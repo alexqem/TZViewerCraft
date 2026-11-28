@@ -66,7 +66,8 @@ export interface CleanupSummary {
 /// Ключи сортировки списка.
 export type SortKey = "dateDesc" | "dateAsc" | "durationDesc" | "sizeDesc" | "nameAsc";
 
-/// Фильтр камеры: rear = только файлы с задним потоком (см. MIN_STREAMS_FOR_REAR).
+/// Фильтр камеры: rear = файлы с задним потоком, front = с разобранными потоками
+/// без заднего (см. MIN_STREAMS_FOR_REAR).
 export type CameraFilter = "all" | "front" | "rear";
 
 /// Режим отображения списка.

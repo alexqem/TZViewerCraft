@@ -7,6 +7,17 @@ use scanner::{
 };
 use std::path::PathBuf;
 
+/// Блокирующая работа в отдельном потоке: unwrap JoinError → строка ошибки.
+async fn blocking<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn list_removable_drives() -> Vec<DriveInfo> {
     list_drives()
@@ -29,12 +40,11 @@ fn cleanup_dashcam_card(root: String, include_captures: bool) -> Result<CleanupS
 /// Миниатюра потока (вариант sharp = +резкость) в кэше; блокирующий ffmpeg — в отдельном потоке.
 #[tauri::command]
 async fn get_media_thumb(file: String, stream_index: u32, sharp: bool) -> Result<String, String> {
-    let path = PathBuf::from(&file);
-    tauri::async_runtime::spawn_blocking(move || {
-        media::make_thumb(&path, stream_index, sharp).map(|p| p.to_string_lossy().into_owned())
+    blocking(move || {
+        media::make_thumb(&PathBuf::from(&file), stream_index, sharp)
+            .map(|p| p.to_string_lossy().into_owned())
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Спрайт из 6 кадров для hover-прокрутки превью.
@@ -44,40 +54,32 @@ async fn get_media_strip(
     stream_index: u32,
     duration_secs: f64,
 ) -> Result<String, String> {
-    let path = PathBuf::from(&file);
-    tauri::async_runtime::spawn_blocking(move || {
-        media::make_strip(&path, stream_index, duration_secs)
+    blocking(move || {
+        media::make_strip(&PathBuf::from(&file), stream_index, duration_secs)
             .map(|p| p.to_string_lossy().into_owned())
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Remux видеопотока в MP4 для плеера (кэш, без перекодирования).
 #[tauri::command]
 async fn get_stream_mp4(file: String, stream_index: u32) -> Result<String, String> {
-    let path = PathBuf::from(&file);
-    tauri::async_runtime::spawn_blocking(move || {
-        media::make_stream_mp4(&path, stream_index).map(|p| p.to_string_lossy().into_owned())
+    blocking(move || {
+        media::make_stream_mp4(&PathBuf::from(&file), stream_index)
+            .map(|p| p.to_string_lossy().into_owned())
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Удаление одиночной записи в корзину (только записи внутри корня карты).
 #[tauri::command]
 async fn delete_recording(file: String, root: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        scanner::delete_recording(&PathBuf::from(&file), &PathBuf::from(&root))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    blocking(move || scanner::delete_recording(&PathBuf::from(&file), &PathBuf::from(&root))).await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             list_removable_drives,

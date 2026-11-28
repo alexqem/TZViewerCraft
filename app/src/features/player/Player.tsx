@@ -47,8 +47,10 @@ export default function Player({ file, initialStream, onClose }: Props) {
   const [ab, setAb] = useState<{ a: number | null; b: number | null }>({ a: null, b: null });
   const [elapsed, setElapsed] = useState(0);
   const [pipUrl, setPipUrl] = useState<string | null>(null);
-  const [pip, setPip] = useState({ on: true, sizePct: PIP_SIZE_DEFAULT, right: PIP_MARGIN, bottom: PIP_MARGIN });
+  const [pipError, setPipError] = useState<string | null>(null);
+  const [pip, setPip] = useState({ sizePct: PIP_SIZE_DEFAULT, right: PIP_MARGIN, bottom: PIP_MARGIN });
   const videoRef = useRef<HTMLVideoElement>(null);
+  const pipVideoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ mode: "move" | "resize"; x: number; y: number; right: number; bottom: number; sizePct: number } | null>(null);
 
@@ -69,17 +71,19 @@ export default function Player({ file, initialStream, onClose }: Props) {
     };
   }, [file, mainStream]);
 
-  // Remux потока мини-окна — только когда оно показано.
+  // Remux потока мини-окна; ошибка честно показывается в окне, не вечный спиннер.
   useEffect(() => {
-    if (!rear || !pip.on) return;
+    if (!rear) return;
     let alive = true;
+    setPipUrl(null);
+    setPipError(null);
     streamUrl(file, otherStream)
       .then((u) => alive && setPipUrl(u))
-      .catch(() => {});
+      .catch((e) => alive && setPipError(String(e)));
     return () => {
       alive = false;
     };
-  }, [rear, pip.on, file, otherStream]);
+  }, [rear, file, otherStream]);
 
   // Честный прогресс ожидания remux: счётчик секунд вместо вечного спиннера.
   useEffect(() => {
@@ -96,15 +100,20 @@ export default function Player({ file, initialStream, onClose }: Props) {
   }, [ab]);
 
   // Скорость: применяем в хендлере кнопки и повторно после загрузки нового src.
+  // Мини-окно следует за той же скоростью.
   const setRate = useCallback((s: number) => {
     setSpeed(s);
     const v = videoRef.current;
     if (v) v.playbackRate = s;
+    const p = pipVideoRef.current;
+    if (p) p.playbackRate = s;
   }, []);
 
   const onLoadedMetadata = useCallback(() => {
     const v = videoRef.current;
     if (v) v.playbackRate = speed;
+    const p = pipVideoRef.current;
+    if (p) p.playbackRate = speed;
   }, [speed]);
 
   useEffect(() => {
@@ -172,7 +181,7 @@ export default function Player({ file, initialStream, onClose }: Props) {
     dragRef.current = null;
   }, []);
 
-  const pipVisible = rear && pip.on;
+  const pipVisible = rear;
 
   return (
     <div role="dialog" aria-label={ru.player.title} className="fixed inset-0 z-50 flex flex-col bg-background">
@@ -234,9 +243,20 @@ export default function Player({ file, initialStream, onClose }: Props) {
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
           >
-            {pipUrl ? (
-              /* biome-ignore lint/a11y/useMediaCaption: у записей регистратора нет источника дорожек-субтитров */
-              <video src={pipUrl} autoPlay muted playsInline className="pointer-events-none size-full" />
+            {pipError ? (
+              <p className="flex size-full items-center justify-center p-1 text-center text-xs text-destructive">
+                {ru.player.error}
+              </p>
+            ) : pipUrl ? (
+              <video
+                ref={pipVideoRef}
+                src={pipUrl}
+                autoPlay
+                muted
+                playsInline
+                onLoadedMetadata={onLoadedMetadata}
+                className="pointer-events-none size-full"
+              />
             ) : (
               <div className="flex size-full items-center justify-center text-muted-foreground">
                 <Loader2 className="size-5 animate-spin" aria-hidden />

@@ -119,6 +119,9 @@ function Thumb({
     window.clearTimeout(hoverTimer.current);
     setHovering(false);
   }, []);
+
+  // Карточка исчезла из DOM в окне hover-intent — таймер не должен стрелять.
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
   const onMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const frac = Math.min(0.999, Math.max(0, (e.clientX - rect.left) / rect.width));
@@ -203,7 +206,7 @@ export function VideoList({ files, view, selected, onSelect, onOpen, streamIndex
                     <Thumb file={f} streamIndex={streamIndex(f)} sharp={sharp(f.path)} />
                     <div className="mt-2 min-w-0 space-y-1">
                       <p className="truncate text-sm font-medium tabular-nums">{timeOf(f.timestamp)}</p>
-                      {/* Имя файла — когда есть место (окно шире WIDE_MIN_PX). */}
+                      {/* Имя файла — когда есть место (окно ≥ 960 px, как иконки сортировки). */}
                       <p className="hidden min-[960px]:block truncate text-xs">{f.file_name}</p>
                       <p className="truncate text-xs text-muted-foreground tabular-nums">
                         {formatBytes(f.size)} · {PREFIX_LABELS[f.prefix]}

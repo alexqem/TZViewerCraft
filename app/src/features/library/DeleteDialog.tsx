@@ -31,7 +31,15 @@ export function DeleteDialog({ file, busy, onConfirm, onCancel }: Props) {
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogAction variant="destructive" disabled={busy} onClick={onConfirm}>
+          {/* preventDefault: диалог не закрывается до завершения удаления (busy защищает). */}
+          <AlertDialogAction
+            variant="destructive"
+            disabled={busy}
+            onClick={(e) => {
+              e.preventDefault();
+              onConfirm();
+            }}
+          >
             {ru.delete.action}
           </AlertDialogAction>
           <AlertDialogCancel disabled={busy} onClick={onCancel}>

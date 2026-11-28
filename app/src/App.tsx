@@ -76,7 +76,7 @@ export default function App() {
       setSelected(null);
     } catch (e) {
       setFiles([]);
-      console.error(e);
+      toast.error(`${ru.errors.scan}: ${String(e)}`);
     } finally {
       setScanning(false);
     }
@@ -86,7 +86,13 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const d = await api.listDrives();
+      let d: DriveInfo[];
+      try {
+        d = await api.listDrives();
+      } catch (e) {
+        if (!cancelled) toast.error(`${ru.errors.drives}: ${String(e)}`);
+        return;
+      }
       if (cancelled) return;
       setDrives(d);
       const dashcam = d.find((x) => x.is_dashcam);
@@ -140,7 +146,7 @@ export default function App() {
       setSelected(null);
       await scan(root);
     } catch (e) {
-      toast.error(String(e));
+      toast.error(`${ru.errors.delete}: ${String(e)}`);
     } finally {
       setDeleting(false);
     }

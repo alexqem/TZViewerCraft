@@ -60,18 +60,22 @@ fn cache_path(key: &str, ext: &str) -> Result<PathBuf, String> {
 
 /// Очереди ffmpeg: не больше двух процессов — по одному в «медленной» (миниатюры/спрайты)
 /// и «быстрой» (remux для плеера) очереди. Remux не ждёт очередь спрайтов.
-fn lane_media() -> &'static Mutex<()> {
-    static LANE: OnceLock<Mutex<()>> = OnceLock::new();
-    LANE.get_or_init(|| Mutex::new(()))
+enum Lane {
+    Media,
+    Player,
 }
 
-fn lane_player() -> &'static Mutex<()> {
-    static LANE: OnceLock<Mutex<()>> = OnceLock::new();
-    LANE.get_or_init(|| Mutex::new(()))
+fn lane(l: Lane) -> &'static Mutex<()> {
+    static MEDIA: OnceLock<Mutex<()>> = OnceLock::new();
+    static PLAYER: OnceLock<Mutex<()>> = OnceLock::new();
+    match l {
+        Lane::Media => MEDIA.get_or_init(|| Mutex::new(())),
+        Lane::Player => PLAYER.get_or_init(|| Mutex::new(())),
+    }
 }
 
-fn run_ffmpeg(args: &[&str], lane: &Mutex<()>) -> Result<(), String> {
-    let _guard = lane
+fn run_ffmpeg(args: &[&str], l: Lane) -> Result<(), String> {
+    let _guard = lane(l)
         .lock()
         .map_err(|_| "очередь ffmpeg отравлена".to_string())?;
     let mut cmd = std::process::Command::new("ffmpeg");
@@ -108,7 +112,7 @@ fn exists_or_run(
     key: &str,
     ext: &str,
     fmt: &str,
-    lane: &Mutex<()>,
+    l: Lane,
     args: Vec<String>,
 ) -> Result<PathBuf, String> {
     let path = cache_path(key, ext)?;
@@ -128,7 +132,7 @@ fn exists_or_run(
     // Формат задаётся явно: у tmp-имени (…mp4.<pid>.part) ffmpeg не угадывает
     // формат по расширению.
     argv.extend(["-f", fmt, "-y", tmp_arg.as_str()]);
-    let result = run_ffmpeg(&argv, lane);
+    let result = run_ffmpeg(&argv, l);
     if let Err(e) = result {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);
@@ -177,7 +181,7 @@ pub fn make_thumb(file: &Path, stream_index: u32, sharp: bool) -> Result<PathBuf
         "-q:v".into(),
         THUMB_QUALITY.into(),
     ];
-    exists_or_run(&key, "jpg", "image2", lane_media(), args)
+    exists_or_run(&key, "jpg", "image2", Lane::Media, args)
 }
 
 /// Спрайт STRIP_TILES×1 кадров всего потока для hover-прокрутки.
@@ -209,7 +213,7 @@ pub fn make_strip(file: &Path, stream_index: u32, duration_secs: f64) -> Result<
         "-q:v".into(),
         THUMB_QUALITY.into(),
     ];
-    exists_or_run(&key, "jpg", "image2", lane_media(), args)
+    exists_or_run(&key, "jpg", "image2", Lane::Media, args)
 }
 
 /// Remux выбранного видеопотока AVI в MP4 в кэше (копирование потоков, без перекодирования).
@@ -231,7 +235,7 @@ pub fn make_stream_mp4(file: &Path, stream_index: u32) -> Result<PathBuf, String
         "-movflags".into(),
         "+faststart".into(),
     ];
-    exists_or_run(&key, "mp4", "mp4", lane_player(), args)
+    exists_or_run(&key, "mp4", "mp4", Lane::Player, args)
 }
 
 #[cfg(test)]
@@ -278,21 +282,21 @@ mod tests {
         assert!(cache_valid(&p));
     }
 
+    /// Первый NEF-файл на карте; паника с понятным сообщением, если карты нет.
+    fn sample_nef() -> PathBuf {
+        let entries = std::fs::read_dir(r"H:\EVENT").expect("нет H:\\EVENT — карта не вставлена?");
+        entries
+            .flatten()
+            .find(|e| e.file_name().to_string_lossy().starts_with("NEF_"))
+            .map(|e| e.path())
+            .expect("нет NEF на карте")
+    }
+
     /// Read-only для карты, запись — только в кэш. Запуск: cargo test -- --ignored
     #[test]
     #[ignore = "требует вставленной карты регистратора"]
     fn makes_thumb_and_strip_from_real_card() {
-        let nef = Path::new(r"H:\EVENT");
-        let mut sample = None;
-        if let Ok(entries) = std::fs::read_dir(nef) {
-            for e in entries.flatten() {
-                if e.file_name().to_string_lossy().starts_with("NEF_") {
-                    sample = Some(e.path());
-                    break;
-                }
-            }
-        }
-        let sample = sample.expect("нет NEF на карте");
+        let sample = sample_nef();
         let t = make_thumb(&sample, 0, false).expect("thumb");
         assert!(t.exists() && std::fs::metadata(&t).unwrap().len() > 0);
         let s = make_strip(&sample, 0, 25.0).expect("strip");
@@ -306,17 +310,7 @@ mod tests {
     #[test]
     #[ignore = "требует вставленной карты регистратора"]
     fn remuxes_real_stream_to_mp4() {
-        let nef = Path::new(r"H:\EVENT");
-        let mut sample = None;
-        if let Ok(entries) = std::fs::read_dir(nef) {
-            for e in entries.flatten() {
-                if e.file_name().to_string_lossy().starts_with("NEF_") {
-                    sample = Some(e.path());
-                    break;
-                }
-            }
-        }
-        let sample = sample.expect("нет NEF на карте");
+        let sample = sample_nef();
         let mp4 = make_stream_mp4(&sample, 0).expect("mp4");
         assert!(mp4.exists() && std::fs::metadata(&mp4).unwrap().len() > 0);
         // Кэш переиспользуется.

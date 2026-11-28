@@ -24,8 +24,6 @@ interface Props {
   onDone: () => void;
 }
 
-// Встречается ли во встроенных компонентах checkbox? Используем simple checkbox из ui,
-// если нет — заглушка. (shadcn add checkbox ниже.)
 export function CleanupDialog({ root, onDone }: Props) {
   const [includeCaptures, setIncludeCaptures] = useState(false);
   const [busy, setBusy] = useState(false);

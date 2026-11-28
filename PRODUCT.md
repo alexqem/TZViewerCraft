@@ -38,7 +38,7 @@ Tauri 2 + React + TypeScript + Tailwind CSS + shadcn/ui, Rust-бэкенд (по
 
 ## Brand Commitments
 
-Визуальный язык shadcn/ui обязателен (подтверждено пользователем). Имя: TZViewerCraft. Интерфейс: русский (основной), en/ja — fallback.
+Визуальный язык shadcn/ui обязателен (подтверждено пользователем). Имя: TZViewerCraft. Язык интерфейса: только русский (ru); en/ja не реализованы и не заявляются (AGENTS.md).
 
 ## Evidence on Hand
 

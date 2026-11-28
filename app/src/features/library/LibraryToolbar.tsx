@@ -122,7 +122,7 @@ export function LibraryToolbar({
         type="single"
         value={view}
         onValueChange={(v) => v && onView(v as ViewType)}
-        aria-label={ru.filters.sort}
+        aria-label={`${ru.view.grid} / ${ru.view.table}`}
       >
         <ToggleGroupItem value="grid" aria-label={ru.view.grid}>
           <Grid3x3 className="size-4" />
