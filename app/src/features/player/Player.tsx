@@ -96,12 +96,32 @@ export default function Player({ file, initialStream, files, onNavigate, onClose
   const videoRef = useRef<HTMLVideoElement>(null);
   const pipVideoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ mode: "move" | "resize"; x: number; y: number; right: number; top: number; sizePct: number } | null>(null);
   const sharpDragRef = useRef<{ y: number; sharp: number; moved: boolean } | null>(null);
 
   // Позиция мини-окна и резкость — сохраняются между открытиями плеера.
   useEffect(() => saveStored(LS_PIP, pip), [pip]);
   useEffect(() => saveStored(LS_SHARP, sharp), [sharp]);
+
+  // Фокус в диалог при открытии: иначе фокус остаётся на карточке в библиотеке,
+  // и Space нажимал бы её (и наш гард пропускал кнопки) — шорткаты мертвы до клика в плеер.
+  useEffect(() => {
+    dialogRef.current?.focus();
+  }, []);
+
+  // Клик по кнопке плеера уводит фокус: иначе Space после клика нажимал бы кнопку повторно.
+  // Императивно (не onClick-атрибут): blur-only обработчик, клавиатура — в шорткатах окна.
+  useEffect(() => {
+    const d = dialogRef.current;
+    if (!d) return;
+    const onClick = (e: MouseEvent) => {
+      const b = (e.target as HTMLElement).closest("button");
+      if (b) b.blur();
+    };
+    d.addEventListener("click", onClick);
+    return () => d.removeEventListener("click", onClick);
+  }, []);
 
   const rear = hasRear(file);
   const otherStream = mainStream === REAR_STREAM_INDEX ? 0 : REAR_STREAM_INDEX;
@@ -396,7 +416,13 @@ export default function Player({ file, initialStream, files, onNavigate, onClose
   const pipVisible = rear;
 
   return (
-    <div role="dialog" aria-label={ru.player.title} className="fixed inset-0 z-50 flex flex-col bg-background">
+    <div
+      ref={dialogRef}
+      role="dialog"
+      tabIndex={-1}
+      aria-label={ru.player.title}
+      className="fixed inset-0 z-50 flex flex-col bg-background outline-none"
+    >
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
         <Camera className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="truncate text-sm text-muted-foreground">{file.file_name}</span>
