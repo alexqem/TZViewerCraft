@@ -603,9 +603,24 @@ pub fn cleanup_recordings(
 /// иначе безвозвратно (код должен компилироваться и вне Windows).
 fn remove_file_or_recycle(path: &Path) -> Result<(), String> {
     #[cfg(windows)]
-    return to_recycle_bin(path);
+    {
+        // canonicalize() даёт verbatim-путь \\?\C:\... — SHFileOperationW его не
+        // принимает и возвращает DE_INVALIDFILES (124). Снимаем префикс
+        // (\\?\UNC\server\share → \\server\share, \\?\C:\ → C:\).
+        let s = path.to_string_lossy();
+        let plain = if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+            format!(r"\\{rest}")
+        } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+            rest.to_string()
+        } else {
+            s.into_owned()
+        };
+        to_recycle_bin(Path::new(&plain))
+    }
     #[cfg(not(windows))]
-    return fs::remove_file(path).map_err(|e| e.to_string());
+    {
+        fs::remove_file(path).map_err(|e| e.to_string())
+    }
 }
 
 /// Очистка служебного буфера захвата: PIC_*.TMP в CAPTURE уходят в корзину
@@ -687,6 +702,23 @@ fn to_recycle_bin(path: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Фикс DE_INVALIDFILES (124): canonicalize даёт verbatim-путь \\?\C:\...,
+    /// SHFileOperationW его не принимает. Тест создаёт файл, удаляет в корзину
+    /// реальным SHFileOperation и проверяет, что файл исчез.
+    #[test]
+    #[cfg(windows)]
+    fn deletes_real_file_via_shfileoperation() {
+        let dir = std::env::temp_dir().join(format!("tzv-del-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("NEF_260806-145536.AVI");
+        fs::write(&file, b"test data").unwrap();
+        // как в delete_recording: canonicalize → verbatim-путь
+        let abs = file.canonicalize().unwrap();
+        remove_file_or_recycle(&abs).expect("удаление в корзину должно работать");
+        assert!(!file.exists(), "файл должен исчезнуть");
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn parses_dashcam_file_name() {

@@ -6,7 +6,6 @@ import { categoryOf, hasRear, hasStreamInfo, isParking, isSelectable } from "@/l
 import { formatAudio, formatBytes, formatDuration, formatTimestamp } from "@/lib/format";
 import { ru } from "@/lib/i18n";
 import type { VideoFile } from "@/lib/types";
-import { ReportDialog } from "@/features/library/ReportDialog";
 
 interface Props {
   file: VideoFile | null;
@@ -99,7 +98,6 @@ export function DetailsPanel({ file, sharp, favorite, onToggleSharp, onToggleFav
           {favorite ? ru.details.favoriteRemove : ru.details.favoriteAdd}
         </Button>
       </div>
-      {file.kind === "event" && <ReportDialog file={file} />}
     </div>
   );
 }
