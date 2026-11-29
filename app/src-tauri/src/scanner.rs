@@ -570,7 +570,17 @@ pub fn cleanup_recordings(
     Ok(summary)
 }
 
-/// Очистка служебного буфера захвата: удаляет PIC_*.TMP в CAPTURE (только на карте регистратора).
+/// Удаление файла: на Windows — в корзину (SHFileOperation, FOF_ALLOWUNDO),
+/// иначе безвозвратно (код должен компилироваться и вне Windows).
+fn remove_file_or_recycle(path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    return to_recycle_bin(path);
+    #[cfg(not(windows))]
+    return fs::remove_file(path).map_err(|e| e.to_string());
+}
+
+/// Очистка служебного буфера захвата: PIC_*.TMP в CAPTURE уходят в корзину
+/// (как и одиночное удаление записей). Только на карте регистратора.
 /// Буфер создаётся самим регистратором под функцию «снимок» и пересоздаётся им при необходимости.
 pub fn cleanup_capture_buffer(root: &Path) -> Result<usize, String> {
     if !is_dashcam_card(root) {
@@ -585,7 +595,11 @@ pub fn cleanup_capture_buffer(root: &Path) -> Result<usize, String> {
                 .extension()
                 .map(|e| e.eq_ignore_ascii_case("tmp"))
                 .unwrap_or(false);
-            if is_pic && is_tmp && path.is_file() && fs::remove_file(&path).is_ok() {
+            if !(is_pic && is_tmp && path.is_file()) {
+                continue;
+            }
+            // deleted считается только при успешном удалении.
+            if remove_file_or_recycle(&path).is_ok() {
                 deleted += 1;
             }
         }
@@ -613,10 +627,7 @@ pub fn delete_recording(file: &Path, root: &Path) -> Result<(), String> {
     if !file_abs.is_file() {
         return Err("файл не найден".into());
     }
-    #[cfg(windows)]
-    return to_recycle_bin(&file_abs);
-    #[cfg(not(windows))]
-    return fs::remove_file(&file_abs).map_err(|e| e.to_string());
+    remove_file_or_recycle(&file_abs)
 }
 
 /// Windows: корзина через SHFileOperationW (FOF_ALLOWUNDO).

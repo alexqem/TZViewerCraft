@@ -21,6 +21,7 @@ import { formatBytes } from "@/lib/format";
 import { ru } from "@/lib/i18n";
 import { TOOLTIP_DELAY_MS } from "@/lib/layout";
 import { hasRear, REAR_STREAM_INDEX } from "@/lib/classification";
+import { setMediaRoot } from "@/features/library/media";
 import type { CameraFilter, DriveInfo, KindTab, SortKey, ViewType, VideoFile } from "@/lib/types";
 import { useTheme } from "@/hooks/use-theme";
 import { CleanupDialog } from "@/features/cleanup/CleanupDialog";
@@ -73,6 +74,8 @@ export default function App() {
     try {
       const fs = await api.scanCard(target);
       setFiles(fs);
+      // Корень для валидации медиа-команд: после успешного скана.
+      setMediaRoot(target);
       setSelected(null);
     } catch (e) {
       setFiles([]);
@@ -106,6 +109,8 @@ export default function App() {
         } catch {
           // Буфер — не записи: молча продолжаем сканирование.
         }
+        // Очистка устаревшего медиа-кэша (30 дней): фоново, ошибки не критичны.
+        api.pruneMediaCache(30 * 24 * 3600).catch(() => {});
         scan(dashcam.letter);
       }
     })();

@@ -48,11 +48,17 @@ fn cleanup_capture_buffer(root: String) -> Result<usize, String> {
 }
 
 /// Миниатюра потока (вариант sharp = +резкость) в кэше; блокирующий ffmpeg — в отдельном потоке.
+/// root — корень карты для валидации пути (renderer передаёт после успешного скана).
 #[tauri::command]
-async fn get_media_thumb(file: String, stream_index: u32, sharp: bool) -> Result<String, String> {
+async fn get_media_thumb(
+    file: String,
+    root: Option<String>,
+    stream_index: u32,
+    sharp: bool,
+) -> Result<String, String> {
     blocking(move || {
-        media::make_thumb(&PathBuf::from(&file), stream_index, sharp)
-            .map(|p| p.to_string_lossy().into_owned())
+        let file = media::validate_source(&file, root.as_deref())?;
+        media::make_thumb(&file, stream_index, sharp).map(|p| p.to_string_lossy().into_owned())
     })
     .await
 }
@@ -61,11 +67,13 @@ async fn get_media_thumb(file: String, stream_index: u32, sharp: bool) -> Result
 #[tauri::command]
 async fn get_media_strip(
     file: String,
+    root: Option<String>,
     stream_index: u32,
     duration_secs: f64,
 ) -> Result<String, String> {
     blocking(move || {
-        media::make_strip(&PathBuf::from(&file), stream_index, duration_secs)
+        let file = media::validate_source(&file, root.as_deref())?;
+        media::make_strip(&file, stream_index, duration_secs)
             .map(|p| p.to_string_lossy().into_owned())
     })
     .await
@@ -73,10 +81,14 @@ async fn get_media_strip(
 
 /// Remux видеопотока в MP4 для плеера (кэш, без перекодирования).
 #[tauri::command]
-async fn get_stream_mp4(file: String, stream_index: u32) -> Result<String, String> {
+async fn get_stream_mp4(
+    file: String,
+    root: Option<String>,
+    stream_index: u32,
+) -> Result<String, String> {
     blocking(move || {
-        media::make_stream_mp4(&PathBuf::from(&file), stream_index)
-            .map(|p| p.to_string_lossy().into_owned())
+        let file = media::validate_source(&file, root.as_deref())?;
+        media::make_stream_mp4(&file, stream_index).map(|p| p.to_string_lossy().into_owned())
     })
     .await
 }
@@ -85,6 +97,12 @@ async fn get_stream_mp4(file: String, stream_index: u32) -> Result<String, Strin
 #[tauri::command]
 async fn delete_recording(file: String, root: String) -> Result<(), String> {
     blocking(move || scanner::delete_recording(&PathBuf::from(&file), &PathBuf::from(&root))).await
+}
+
+/// Очистка устаревшего медиа-кэша (файлы старше max_age_secs); возвращает число удалённых.
+#[tauri::command]
+async fn prune_media_cache(max_age_secs: u64) -> Result<usize, String> {
+    blocking(move || media::prune_media_cache(max_age_secs)).await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -99,7 +117,8 @@ pub fn run() {
             get_media_thumb,
             get_media_strip,
             get_stream_mp4,
-            delete_recording
+            delete_recording,
+            prune_media_cache
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

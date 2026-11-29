@@ -217,12 +217,15 @@ pub fn make_strip(file: &Path, stream_index: u32, duration_secs: f64) -> Result<
     exists_or_run(&key, "jpg", "image2", Lane::Media, args)
 }
 
-/// Remux выбранного видеопотока AVI в MP4 в кэше (копирование потоков, без перекодирования).
+/// Remux выбранного видеопотока AVI в MP4 в кэше (видео копируется, без перекодирования).
+/// Аудио включается опционально (`0:a:0?` — файлы без аудио не падают): MP4 не принимает
+/// adpcm_ima_wav, поэтому только аудио перекодируется в AAC. Маркер "audio" в ключе —
+/// старый кэш без звука не переиспользуется.
 /// faststart переносит moov в начало — вебвью может начать воспроизведение по range-запросам.
 /// Отдельная «быстрая» очередь: remux не ждёт очередь миниатюр/спрайтов.
 pub fn make_stream_mp4(file: &Path, stream_index: u32) -> Result<PathBuf, String> {
     let key = format!(
-        "mp4|{}|{stream_index}|{}",
+        "mp4|audio|{}|{stream_index}|{}",
         file.display(),
         source_stamp(file)
     );
@@ -231,12 +234,60 @@ pub fn make_stream_mp4(file: &Path, stream_index: u32) -> Result<PathBuf, String
         file.to_string_lossy().into_owned(),
         "-map".into(),
         format!("0:v:{stream_index}"),
+        "-map".into(),
+        "0:a:0?".into(),
         "-c".into(),
         "copy".into(),
+        "-c:a".into(),
+        "aac".into(),
+        "-b:a".into(),
+        "96k".into(),
         "-movflags".into(),
         "+faststart".into(),
     ];
     exists_or_run(&key, "mp4", "mp4", Lane::Player, args)
+}
+
+/// Очистка устаревшего кэша: удаляет файлы в cache_dir() старше max_age_secs
+/// (по modified). После смены формата ключей старые файлы оседают навсегда.
+/// Ошибки отдельных файлов молча пропускаются — кэш не критичен.
+pub fn prune_media_cache(max_age_secs: u64) -> Result<usize, String> {
+    let dir = cache_dir()?;
+    let mut removed = 0usize;
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            let Some(age) = meta.modified().ok().and_then(|t| t.elapsed().ok()) else {
+                continue;
+            };
+            if age.as_secs() > max_age_secs && std::fs::remove_file(entry.path()).is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    Ok(removed)
+}
+
+/// Валидация источника медиа-команд (защита от чтения произвольных файлов через ffmpeg):
+/// файл обязан быть записью (.AVI/.TMP) внутри корня карты (как в delete_recording).
+/// root не задан (источник ещё не выбран) — ошибка.
+pub fn validate_source(file: &str, root: Option<&str>) -> Result<PathBuf, String> {
+    let root = root.ok_or("источник не выбран")?;
+    let root_abs = Path::new(root).canonicalize().map_err(|e| e.to_string())?;
+    let file_abs = Path::new(file).canonicalize().map_err(|e| e.to_string())?;
+    if !file_abs.starts_with(&root_abs) {
+        return Err("файл вне корня карты".into());
+    }
+    let ext_ok = file_abs
+        .extension()
+        .map(|e| e.eq_ignore_ascii_case("avi") || e.eq_ignore_ascii_case("tmp"))
+        .unwrap_or(false);
+    if !ext_ok {
+        return Err("медиа-команды только для записей (.AVI/.TMP)".into());
+    }
+    Ok(file_abs)
 }
 
 #[cfg(test)]
@@ -281,6 +332,35 @@ mod tests {
         assert!(!cache_valid(&p));
         std::fs::write(&p, [1, 2, 3]).unwrap();
         assert!(cache_valid(&p));
+    }
+
+    /// Валидация источника: файл обязан быть .AVI/.TMP внутри корня.
+    #[test]
+    fn validate_source_requires_root_and_extension() {
+        let dir = std::env::temp_dir().join("tzviewer_validate_test");
+        let events = dir.join("EVENT");
+        std::fs::create_dir_all(&events).unwrap();
+        let avi = events.join("NEF_260806-145536.AVI");
+        std::fs::write(&avi, [0u8; 4]).unwrap();
+        std::fs::write(dir.join("secret.txt"), [0u8; 4]).unwrap();
+        let root = Some(dir.to_string_lossy().into_owned());
+
+        // Внутри корня, .AVI — ок; canonicalize возвращает абсолютный путь.
+        assert_eq!(
+            validate_source(avi.to_str().unwrap(), root.as_deref())
+                .unwrap()
+                .file_name(),
+            Some(avi.file_name().unwrap())
+        );
+        // Вне корня — отказ.
+        let outside = std::env::temp_dir().join("tzviewer_outside.avi");
+        std::fs::write(&outside, [0u8; 4]).unwrap();
+        assert!(validate_source(outside.to_str().unwrap(), root.as_deref()).is_err());
+        // Не .AVI/.TMP внутри корня — отказ.
+        let txt = dir.join("secret.txt");
+        assert!(validate_source(txt.to_str().unwrap(), root.as_deref()).is_err());
+        // Корень не задан — отказ («источник не выбран»).
+        assert!(validate_source(avi.to_str().unwrap(), None).is_err());
     }
 
     /// Первый NEF-файл на карте; паника с понятным сообщением, если карты нет.

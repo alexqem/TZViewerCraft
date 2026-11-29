@@ -1,6 +1,13 @@
 import { api, mediaUrl } from "@/lib/api";
 import type { VideoFile } from "@/lib/types";
 
+// Корень карты для валидации медиа-команд на бэкенде: задаётся после успешного
+// скана (setMediaRoot), до него null — бэкенд честно отвечает «источник не выбран».
+let mediaRoot: string | null = null;
+export function setMediaRoot(root: string | null) {
+  mediaRoot = root;
+}
+
 // Кэш готовых URL: миниатюры/спрайты/потоки запрашиваются один раз за сессию.
 const thumbs = new Map<string, string>();
 const strips = new Map<string, string>();
@@ -10,15 +17,17 @@ const streams = new Map<string, string>();
 // Ключи неймспейсами (thumb:/strip:/mp4:) — без этого strip и remux коллидировали.
 const inflight = new Map<string, Promise<string>>();
 // Отрицательный кэш сессии: неудача не ретраится на каждый hover.
-const failed = new Set<string>();
+// Храним исходную ошибку: повторный вызов отклоняется с ней же — UI показывает
+// честную причину (например «ffmpeg недоступен»), а не подменённое сообщение.
+const failures = new Map<string, unknown>();
 
 function once(key: string, make: () => Promise<string>): Promise<string> {
   const running = inflight.get(key);
   if (running) return running;
-  if (failed.has(key)) return Promise.reject(new Error("ранее не удалось (кэш сессии)"));
+  if (failures.has(key)) return Promise.reject(failures.get(key));
   const p = make()
     .catch((e) => {
-      failed.add(key);
+      failures.set(key, e);
       throw e;
     })
     .finally(() => inflight.delete(key));
@@ -31,7 +40,7 @@ export function thumbUrl(file: VideoFile, streamIndex: number, sharp: boolean): 
   const cached = thumbs.get(key);
   if (cached) return Promise.resolve(cached);
   return once(key, () =>
-    api.getThumb(file.path, streamIndex, sharp).then((p) => {
+    api.getThumb(file.path, streamIndex, sharp, mediaRoot).then((p) => {
       const url = mediaUrl(p);
       thumbs.set(key, url);
       return url;
@@ -46,7 +55,7 @@ export function stripUrl(file: VideoFile, streamIndex: number): Promise<string |
   if (cached) return Promise.resolve(cached);
   return once(key, () =>
     api
-      .getStrip(file.path, streamIndex, file.duration_secs as number)
+      .getStrip(file.path, streamIndex, file.duration_secs as number, mediaRoot)
       .then((p) => {
         const url = mediaUrl(p);
         strips.set(key, url);
@@ -61,7 +70,7 @@ export function streamUrl(file: VideoFile, streamIndex: number): Promise<string>
   const cached = streams.get(key);
   if (cached) return Promise.resolve(cached);
   return once(key, () =>
-    api.getStreamUrl(file.path, streamIndex).then((url) => {
+    api.getStreamUrl(file.path, streamIndex, mediaRoot).then((url) => {
       streams.set(key, url);
       return url;
     }),

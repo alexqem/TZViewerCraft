@@ -8,18 +8,22 @@ export const api = {
     invoke<CleanupSummary>("cleanup_dashcam_card", { root, includeCaptures, eventsOnly }),
   /** Очистка буфера CAPTURE (PIC_*.TMP) на карте; возвращает число удалённых. */
   cleanupCaptures: (root: string) => invoke<number>("cleanup_capture_buffer", { root }),
-  /** Кэшированная миниатюра потока; variant sharp = +резкость (~+20%). */
-  getThumb: (file: string, streamIndex: number, sharp: boolean) =>
-    invoke<string>("get_media_thumb", { file, streamIndex, sharp }),
+  /** Кэшированная миниатюра потока; variant sharp = +резкость (~+20%).
+   *  root — корень карты для валидации пути на бэкенде (null = источник не выбран). */
+  getThumb: (file: string, streamIndex: number, sharp: boolean, root: string | null) =>
+    invoke<string>("get_media_thumb", { file, streamIndex, sharp, root }),
   /** Спрайт из 6 кадров всего клипа для hover-прокрутки превью. */
-  getStrip: (file: string, streamIndex: number, durationSecs: number) =>
-    invoke<string>("get_media_strip", { file, streamIndex, durationSecs }),
+  getStrip: (file: string, streamIndex: number, durationSecs: number, root: string | null) =>
+    invoke<string>("get_media_strip", { file, streamIndex, durationSecs, root }),
   /** Remux потока в MP4 в кэше (для плеера); возвращает URL asset-протокола. */
-  getStreamUrl: (file: string, streamIndex: number) =>
-    invoke<string>("get_stream_mp4", { file, streamIndex }).then(mediaUrl),
+  getStreamUrl: (file: string, streamIndex: number, root: string | null) =>
+    invoke<string>("get_stream_mp4", { file, streamIndex, root }).then(mediaUrl),
   /** Удаление записи в корзину (только .AVI/.TMP внутри корня карты). */
   deleteRecording: (file: string, root: string) =>
     invoke<void>("delete_recording", { file, root }),
+  /** Удаление файлов медиа-кэша старше maxAgeSecs; возвращает число удалённых. */
+  pruneMediaCache: (maxAgeSecs: number) =>
+    invoke<number>("prune_media_cache", { maxAgeSecs }),
 };
 
 /** Путь кэша → URL asset-протокола (область ограничена tauri.conf assetProtocol). */

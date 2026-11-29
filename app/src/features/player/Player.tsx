@@ -5,6 +5,8 @@ import {
   StepBack,
   StepForward,
   SwitchCamera,
+  Volume2,
+  VolumeX,
   WandSparkles,
   X,
 } from "lucide-react";
@@ -57,6 +59,8 @@ export default function Player({ file, initialStream, onClose }: Props) {
   const [pip, setPip] = useState({ sizePct: PIP_SIZE_DEFAULT, right: PIP_MARGIN, top: PIP_MARGIN });
   const [sharp, setSharp] = useState(0);
   const [sharpSliderOpen, setSharpSliderOpen] = useState(false);
+  /** Звук основного видео; мини-окно (PiP) всегда без звука. */
+  const [muted, setMuted] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const pipVideoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -141,6 +145,8 @@ export default function Player({ file, initialStream, onClose }: Props) {
     const v = videoRef.current;
     if (v) {
       v.playbackRate = speed;
+      // <video> пересоздаётся при смене src (url null→url) — muted применяем заново.
+      v.muted = muted;
       // Автоплей unmuted блокируется политикой браузера: явная попытка после
       // жеста пользователя (двойной клик уже дал activation странице).
       v.play().catch(() => {});
@@ -150,7 +156,14 @@ export default function Player({ file, initialStream, onClose }: Props) {
       p.playbackRate = speed;
       p.currentTime = v ? v.currentTime : p.currentTime;
     }
-  }, [speed]);
+  }, [speed, muted]);
+
+  const toggleMute = useCallback(() => {
+    const next = !muted;
+    setMuted(next);
+    const v = videoRef.current;
+    if (v) v.muted = next;
+  }, [muted]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -443,6 +456,16 @@ export default function Player({ file, initialStream, onClose }: Props) {
             </Button>
           </>
         )}
+        <Separator orientation="vertical" className="mx-2 h-6" />
+        <Button
+          variant={muted ? "secondary" : "ghost"}
+          size="sm"
+          aria-label={muted ? ru.player.muteOn : ru.player.muteOff}
+          aria-pressed={muted}
+          onClick={toggleMute}
+        >
+          {muted ? <VolumeX className="size-4" aria-hidden /> : <Volume2 className="size-4" aria-hidden />}
+        </Button>
       </footer>
     </div>
   );
