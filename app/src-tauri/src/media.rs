@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-/// Каталог кэша: %LOCALAPPDATA%\TZViewer\media.
-const CACHE_DIRNAME: &str = "TZViewer";
+/// Каталог кэша: %LOCALAPPDATA%\TZViewerCraft\media. Легаси-имя TZViewer мигрируется
+/// однократным переименованием каталога (см. migrate_cache_dir).
+const CACHE_DIRNAME: &str = "TZViewerCraft";
+const LEGACY_CACHE_DIRNAME: &str = "TZViewer";
 const CACHE_SUBDIR: &str = "media";
 
 /// Точка кадра миниатюры (с), безопасная и для 25-с клипов.
@@ -52,6 +54,21 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 fn cache_dir() -> Result<PathBuf, String> {
     let base = std::env::var("LOCALAPPDATA").map_err(|_| "LOCALAPPDATA недоступен".to_string())?;
     Ok(PathBuf::from(base).join(CACHE_DIRNAME).join(CACHE_SUBDIR))
+}
+
+/// Однократная миграция кэша со старого имени каталога: %LOCALAPPDATA%\TZViewer →
+/// TZViewerCraft. Rename в пределах тома атомарен; если новый уже есть (или старого
+/// нет) — ничего не делаем. Ошибки не критичны: кэш пересоздастся.
+pub fn migrate_cache_dir() {
+    let Ok(base) = std::env::var("LOCALAPPDATA") else {
+        return;
+    };
+    let new_root = PathBuf::from(&base).join(CACHE_DIRNAME);
+    let old_root = PathBuf::from(&base).join(LEGACY_CACHE_DIRNAME);
+    if new_root.exists() || !old_root.exists() {
+        return;
+    }
+    let _ = std::fs::rename(&old_root, &new_root);
 }
 
 /// Путь кэша для ключа; key обязан включать всё, от чего зависит результат.
@@ -266,6 +283,54 @@ pub fn make_stream_mp4(file: &Path, stream_index: u32) -> Result<PathBuf, String
         "+faststart".into(),
     ];
     exists_or_run(&key, "mp4", "mp4", Lane::Player, args)
+}
+
+/// Экспорт исходной записи: копия AVI/TMP в выбранную папку без перекодирования.
+/// Перезаписывает существующий файл назначения (осознанное поведение экспорта).
+pub fn export_recording(file: &Path, dest_dir: &Path) -> Result<PathBuf, String> {
+    let name = file
+        .file_name()
+        .ok_or_else(|| "нет имени файла".to_string())?;
+    let dest = dest_dir.join(name);
+    std::fs::copy(file, &dest).map_err(|e| format!("копирование не удалось: {e}"))?;
+    Ok(dest)
+}
+
+/// Экспорт текущего кадра потока в JPEG выбранной папки (быстрый seek: -ss до -i).
+/// Имя: `<файл>_<секунды>с.jpg`; перезапись существующего — как у копии записи.
+pub fn export_frame(
+    file: &Path,
+    stream_index: u32,
+    time_secs: f64,
+    dest_dir: &Path,
+) -> Result<PathBuf, String> {
+    let stem = file
+        .file_stem()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "нет имени файла".to_string())?;
+    let t = format!("{time_secs:.3}");
+    let dest = dest_dir.join(format!("{stem}_{time_secs:.0}с.jpg"));
+    run_ffmpeg(
+        &[
+            "-ss",
+            &t,
+            "-i",
+            &file.to_string_lossy(),
+            "-map",
+            &format!("0:v:{stream_index}"),
+            "-frames:v",
+            "1",
+            "-q:v",
+            "2",
+            "-y",
+            &dest.to_string_lossy(),
+        ],
+        Lane::Media,
+    )?;
+    if !cache_valid(&dest) {
+        return Err("ffmpeg не создал кадр".into());
+    }
+    Ok(dest)
 }
 
 /// Очистка устаревшего кэша: удаляет файлы в cache_dir() старше max_age_secs

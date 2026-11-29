@@ -26,6 +26,12 @@ export const api = {
     invoke<number>("prune_media_cache", { maxAgeSecs }),
   /** Стартовая проверка ffmpeg; возвращает строку версии или ошибку для баннера. */
   checkFfmpeg: () => invoke<string>("check_ffmpeg"),
+  /** Экспорт исходной записи в выбранную папку (нативный диалог); "" = отмена. */
+  exportRecording: (file: string, root: string | null) =>
+    invoke<string>("export_recording", { file, root }),
+  /** Экспорт текущего кадра потока в JPEG выбранной папки; "" = отмена. */
+  exportFrame: (file: string, root: string | null, streamIndex: number, timeSecs: number) =>
+    invoke<string>("export_frame", { file, root, streamIndex, timeSecs }),
 };
 
 /** Путь кэша → URL asset-протокола (область ограничена tauri.conf assetProtocol). */

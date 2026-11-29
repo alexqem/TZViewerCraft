@@ -30,6 +30,7 @@ const vis = (files: VideoFile[], state: Partial<Parameters<typeof selectVisible>
     camera: "all",
     query: "",
     sortKey: "dateDesc",
+    favorites: [],
     ...state,
   }).map((f) => f.file_name);
 
@@ -73,8 +74,10 @@ describe("selectVisible: вкладки", () => {
     expect(vis(files, { tab: "event" })).not.toContain("PIC_100101-000000.TMP");
   });
 
-  it("избранное всегда пусто (Phase 4)", () => {
-    expect(vis(files, { tab: "favorites" })).toEqual([]);
+  it("избранное: только избранные записи вкладки", () => {
+    const favPath = "H:\\EVENT\\PEF_260808-034355.AVI";
+    expect(vis(files, { tab: "favorites", favorites: [favPath] })).toEqual(["PEF_260808-034355.AVI"]);
+    expect(vis(files, { tab: "favorites", favorites: [] })).toEqual([]);
   });
 });
 
@@ -170,5 +173,11 @@ describe("countsOf", () => {
       capture: 1,
       favorites: 0,
     });
+  });
+
+  it("избранное считается по списку путей", () => {
+    const files = [makeFile(), makeFile({ path: "H:\\EVENT\\B.AVI", file_name: "B.AVI" })];
+    expect(countsOf(files, [files[1].path]).favorites).toBe(1);
+    expect(countsOf(files, ["H:\\EVENT\\C.AVI"]).favorites).toBe(0);
   });
 });

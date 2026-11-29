@@ -3,6 +3,7 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
+  ImageDown,
   Keyboard,
   Loader2,
   StepBack,
@@ -67,12 +68,14 @@ interface Props {
   /** Видимый список записей для навигации Ctrl+←/→ (соседние по сортировке). */
   files: VideoFile[];
   onNavigate: (file: VideoFile) => void;
+  /** Сохранить текущий кадр основного потока в JPEG (папку выберет нативный диалог). */
+  onSaveFrame: (streamIndex: number, timeSecs: number) => void;
   onClose: () => void;
 }
 
 /// Плеер записи: remux потоков AVI в MP4 в кэше, затем <video> asset-протоколом.
 /// Основное видео + плавающее мини-окно второй камеры (перетаскивается, ресайз 15–55%).
-export default function Player({ file, initialStream, files, onNavigate, onClose }: Props) {
+export default function Player({ file, initialStream, files, onNavigate, onSaveFrame, onClose }: Props) {
   const [mainStream, setMainStream] = useState(initialStream);
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -624,6 +627,19 @@ export default function Player({ file, initialStream, files, onNavigate, onClose
         >
           <Keyboard className="size-4" aria-hidden />
         </span>
+        <Separator orientation="vertical" className="h-6" />
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={ru.export.frame}
+          onClick={() => {
+            const v = videoRef.current;
+            if (v) onSaveFrame(mainStream, v.currentTime);
+          }}
+        >
+          <ImageDown className="size-4" aria-hidden />
+          {ru.export.frame}
+        </Button>
       </footer>
     </div>
   );

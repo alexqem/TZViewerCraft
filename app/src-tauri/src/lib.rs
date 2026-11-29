@@ -5,6 +5,7 @@ use scanner::{
     CleanupSummary, DriveInfo, ERR_NOT_DASHCAM, VideoFile, cleanup_recordings, list_drives,
     scan_card,
 };
+use std::path::Path;
 use std::path::PathBuf;
 
 /// Блокирующая работа в отдельном потоке: unwrap JoinError → строка ошибки.
@@ -111,10 +112,62 @@ async fn check_ffmpeg() -> Result<String, String> {
     blocking(media::ffmpeg_version).await
 }
 
+/// Нативный выбор папки (диалог плагина); None = отмена.
+fn pick_folder(app: &tauri::AppHandle) -> Result<String, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app.dialog().file().blocking_pick_folder();
+    Ok(picked.map(|p| p.to_string()).unwrap_or_default())
+}
+
+/// Экспорт записи: нативный выбор папки, копия исходного AVI/TMP без перекодирования.
+/// Пустая строка = пользователь отменил выбор папки.
+#[tauri::command]
+async fn export_recording(
+    app: tauri::AppHandle,
+    file: String,
+    root: Option<String>,
+) -> Result<String, String> {
+    blocking(move || {
+        let file = media::validate_source(&file, root.as_deref())?;
+        let dir = pick_folder(&app)?;
+        if dir.is_empty() {
+            return Ok(String::new());
+        }
+        media::export_recording(&file, Path::new(&dir)).map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+}
+
+/// Экспорт текущего кадра потока в JPEG выбранной папки.
+#[tauri::command]
+async fn export_frame(
+    app: tauri::AppHandle,
+    file: String,
+    root: Option<String>,
+    stream_index: u32,
+    time_secs: f64,
+) -> Result<String, String> {
+    blocking(move || {
+        let file = media::validate_source(&file, root.as_deref())?;
+        let dir = pick_folder(&app)?;
+        if dir.is_empty() {
+            return Ok(String::new());
+        }
+        media::export_frame(&file, stream_index, time_secs, Path::new(&dir))
+            .map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|_app| {
+            // Миграция кэша со старого имени каталога (TZViewer → TZViewerCraft).
+            media::migrate_cache_dir();
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             list_removable_drives,
             scan_dashcam_card,
@@ -125,7 +178,9 @@ pub fn run() {
             get_stream_mp4,
             delete_recording,
             prune_media_cache,
-            check_ffmpeg
+            check_ffmpeg,
+            export_recording,
+            export_frame
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

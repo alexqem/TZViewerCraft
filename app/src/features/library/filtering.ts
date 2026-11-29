@@ -6,6 +6,8 @@ export interface FilterState {
   camera: CameraFilter;
   query: string;
   sortKey: SortKey;
+  /** Пути избранных записей (вне карты) — вкладка «Избранное». */
+  favorites: string[];
 }
 
 export interface CategoryCounts {
@@ -16,23 +18,25 @@ export interface CategoryCounts {
   favorites: number;
 }
 
-/// Счётчики левой панели по смысловой категории.
-export function countsOf(files: VideoFile[]): CategoryCounts {
+/// Счётчики левой панели по смысловой категории. favorites — по списку избранного.
+export function countsOf(files: VideoFile[], favorites: string[] = []): CategoryCounts {
   const c: CategoryCounts = { event: 0, continuous: 0, parking: 0, capture: 0, favorites: 0 };
+  const fav = new Set(favorites);
   for (const f of files) {
     const cat = categoryOf(f);
     if (cat === "other") continue;
     c[cat]++;
+    if (fav.has(f.path)) c.favorites++;
   }
   return c;
 }
 
 /// Отбор и сортировка видимых файлов: вкладка → поиск → камера → сортировка.
 export function selectVisible(files: VideoFile[], state: FilterState): VideoFile[] {
-  const { tab, camera, query, sortKey } = state;
+  const { tab, camera, query, sortKey, favorites } = state;
+  const fav = new Set(favorites);
   const byTab = files.filter((f) => {
-    // favorites — Phase 4
-    if (tab === "favorites") return false;
+    if (tab === "favorites") return fav.has(f.path);
     return categoryOf(f) === tab;
   });
   const q = query.trim().toLowerCase();

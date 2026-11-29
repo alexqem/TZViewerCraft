@@ -32,6 +32,7 @@ import { DetailsPanel } from "@/features/library/DetailsPanel";
 import { LibraryToolbar } from "@/features/library/LibraryToolbar";
 import { VideoList } from "@/features/library/VideoList";
 import { countsOf, selectVisible } from "@/features/library/filtering";
+import { loadFavorites, toggleFavorite as toggleFavInList } from "@/features/library/favorites";
 
 /// Плеер ленивый (отдельный chunk): remux+контролы не нужны до первого открытия.
 const Player = lazy(() => import("@/features/player/Player"));
@@ -54,6 +55,8 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   /** Пути, для которых включена резкость миниатюр. */
   const [sharpSet, setSharpSet] = useState<ReadonlySet<string>>(new Set());
+  /** Избранные записи (вне карты, localStorage). */
+  const [favorites, setFavorites] = useState<string[]>(loadFavorites);
   /** Запись, открытая в плеере (двойной клик). */
   const [playing, setPlaying] = useState<VideoFile | null>(null);
   /** Запись, ожидающая подтверждения удаления (Delete). */
@@ -71,6 +74,34 @@ export default function App() {
       return next;
     });
   }, []);
+
+  const toggleFavorite = useCallback((path: string) => {
+    setFavorites((prev) => toggleFavInList(prev, path));
+  }, []);
+
+  const exportRecording = useCallback(
+    async (f: VideoFile) => {
+      try {
+        const dest = await api.exportRecording(f.path, root);
+        if (dest) toast.success(`${ru.export.done}${dest}`);
+      } catch (e) {
+        toast.error(`${ru.export.failed}: ${String(e)}`);
+      }
+    },
+    [root],
+  );
+
+  const saveFrame = useCallback(
+    async (f: VideoFile, streamIndex: number, timeSecs: number) => {
+      try {
+        const dest = await api.exportFrame(f.path, root, streamIndex, timeSecs);
+        if (dest) toast.success(`${ru.export.frameDone}${dest}`);
+      } catch (e) {
+        toast.error(`${ru.export.failed}: ${String(e)}`);
+      }
+    },
+    [root],
+  );
 
   const scan = useCallback(async (target: string) => {
     setScanning(true);
@@ -127,10 +158,10 @@ export default function App() {
   }, [scan]);
 
   const visible = useMemo(
-    () => selectVisible(files, { tab, camera, query, sortKey }),
-    [files, tab, camera, query, sortKey],
+    () => selectVisible(files, { tab, camera, query, sortKey, favorites }),
+    [files, tab, camera, query, sortKey, favorites],
   );
-  const counts = useMemo(() => countsOf(files), [files]);
+  const counts = useMemo(() => countsOf(files, favorites), [files, favorites]);
 
   const selectedFile = files.find((f) => f.path === selected) ?? null;
   const currentDrive = drives.find((d) => d.letter === root) ?? null;
@@ -297,8 +328,11 @@ export default function App() {
               <DetailsPanel
                 file={selectedFile}
                 sharp={selectedFile ? sharpSet.has(selectedFile.path) : false}
+                favorite={selectedFile ? favorites.includes(selectedFile.path) : false}
                 onToggleSharp={toggleSharp}
+                onToggleFavorite={toggleFavorite}
                 onPlay={openPlayer}
+                onExport={exportRecording}
               />
             </div>
           </aside>
@@ -320,6 +354,7 @@ export default function App() {
               initialStream={thumbStream(playing, camera)}
               files={visible}
               onNavigate={setPlaying}
+              onSaveFrame={(stream, t) => saveFrame(playing, stream, t)}
               onClose={() => setPlaying(null)}
             />
           </Suspense>

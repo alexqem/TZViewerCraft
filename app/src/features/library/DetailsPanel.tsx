@@ -1,4 +1,4 @@
-import { Download, Play, WandSparkles } from "lucide-react";
+import { Download, Play, Star, WandSparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -6,12 +6,16 @@ import { categoryOf, hasRear, hasStreamInfo, isParking, isSelectable } from "@/l
 import { formatAudio, formatBytes, formatDuration, formatTimestamp } from "@/lib/format";
 import { ru } from "@/lib/i18n";
 import type { VideoFile } from "@/lib/types";
+import { ReportDialog } from "@/features/library/ReportDialog";
 
 interface Props {
   file: VideoFile | null;
   sharp: boolean;
+  favorite: boolean;
   onToggleSharp: (path: string) => void;
+  onToggleFavorite: (path: string) => void;
   onPlay: (path: string) => void;
+  onExport: (file: VideoFile) => void;
 }
 
 function row(label: string, value: string, mono = false) {
@@ -31,7 +35,7 @@ function row(label: string, value: string, mono = false) {
   );
 }
 
-export function DetailsPanel({ file, sharp, onToggleSharp, onPlay }: Props) {
+export function DetailsPanel({ file, sharp, favorite, onToggleSharp, onToggleFavorite, onPlay, onExport }: Props) {
   if (!file) {
     return <p className="text-sm text-muted-foreground">{ru.details.empty}</p>;
   }
@@ -63,7 +67,7 @@ export function DetailsPanel({ file, sharp, onToggleSharp, onPlay }: Props) {
       </div>
       <Separator />
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" className="flex-1" disabled>
+        <Button variant="outline" size="sm" className="flex-1" onClick={() => onExport(file)}>
           <Download className="size-4" aria-hidden />
           {ru.details.export}
         </Button>
@@ -84,7 +88,18 @@ export function DetailsPanel({ file, sharp, onToggleSharp, onPlay }: Props) {
             {sharp ? ru.thumb.sharpOn : ru.thumb.sharp}
           </Button>
         )}
+        <Button
+          variant={favorite ? "secondary" : "outline"}
+          size="sm"
+          aria-pressed={favorite}
+          aria-label={favorite ? ru.details.favoriteRemove : ru.details.favoriteAdd}
+          onClick={() => onToggleFavorite(file.path)}
+        >
+          <Star className="size-4" aria-hidden fill={favorite ? "currentColor" : "none"} />
+          {favorite ? ru.details.favoriteRemove : ru.details.favoriteAdd}
+        </Button>
       </div>
+      {file.kind === "event" && <ReportDialog file={file} />}
     </div>
   );
 }
