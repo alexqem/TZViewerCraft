@@ -174,6 +174,7 @@ async fn export_frame(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|_app| {
             // Миграция кэша со старого имени каталога (TZViewer → TZViewerCraft).
             media::migrate_cache_dir();

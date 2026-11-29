@@ -18,7 +18,7 @@
 
 ## Установка
 
-Готовые установщики (NSIS/MSI) — в [Releases](https://github.com/alexqem/TZViewerCraft/releases). Требуется ffmpeg в PATH (превью и плеер); приложение само сообщит, если он не найден.
+Готовые установщики (NSIS/MSI) — в [Releases](https://github.com/alexqem/TZViewerCraft/releases). Установщик лёгкий (~2,4 МБ): ffmpeg в него не вшит. При первом запуске приложение проверит его и, если не найден, покажет баннер с кнопками: открыть страницу загрузки ffmpeg, скопировать команду `winget install Gyan.FFmpeg`, повторить проверку без перезапуска.
 
 ## Разработка
 

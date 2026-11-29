@@ -98,7 +98,12 @@ export const ru = {
   },
   banner: {
     noFfmpeg: "ffmpeg не найден — превью и плеер недоступны",
-    noFfmpegHint: "Установите ffmpeg (например: winget install Gyan.FFmpeg) и перезапустите приложение",
+    noFfmpegHint: "Установите ffmpeg и перезапустите приложение или нажмите «Проверить снова»",
+    openPage: "Как установить ffmpeg",
+    copyWinget: "Скопировать команду winget",
+    wingetCopied: "Команда скопирована",
+    retry: "Проверить снова",
+    checking: "Проверяю…",
   },
   player: {
     title: "Плеер",

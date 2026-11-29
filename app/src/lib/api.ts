@@ -1,8 +1,11 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import type { CleanupSummary, DriveInfo, VideoFile } from "./types";
 
 export const api = {
   listDrives: () => invoke<DriveInfo[]>("list_removable_drives"),
+  /** Открыть внешний URL штатным браузером (плагин opener). */
+  openExternal: (url: string) => openUrl(url),
   scanCard: (root: string) => invoke<VideoFile[]>("scan_dashcam_card", { root }),
   cleanupRecordings: (root: string, includeCaptures: boolean, eventsOnly: boolean) =>
     invoke<CleanupSummary>("cleanup_dashcam_card", { root, includeCaptures, eventsOnly }),

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, Suspense, lazy } from "react";
 import {
+  ExternalLink,
   Monitor,
   Moon,
   ParkingSquare,
+  RefreshCw,
   Search,
   Squirrel,
   Star,
@@ -37,6 +39,9 @@ import { loadFavorites, toggleFavorite as toggleFavInList } from "@/features/lib
 /// Плеер ленивый (отдельный chunk): remux+контролы не нужны до первого открытия.
 const Player = lazy(() => import("@/features/player/Player"));
 
+/** Страница загрузки ffmpeg для Windows (официальные сборки gyan.dev). */
+const FFMPEG_PAGE = "https://www.gyan.dev/ffmpeg/builds/";
+
 /** Поток превью следует за фильтром камеры: rear → задний, если он есть. */
 function thumbStream(file: VideoFile, camera: CameraFilter): number {
   return camera === "rear" && hasRear(file) ? REAR_STREAM_INDEX : 0;
@@ -64,7 +69,21 @@ export default function App() {
   const [deleting, setDeleting] = useState(false);
   /** Ошибка стартовой проверки ffmpeg; null = доступен или ещё не проверен. */
   const [ffmpegError, setFfmpegError] = useState<string | null>(null);
+  const [checkingFfmpeg, setCheckingFfmpeg] = useState(false);
   const { dark, setDark } = useTheme();
+
+  // Повторная проверка ffmpeg без перезапуска приложения (после установки).
+  const retryFfmpeg = useCallback(async () => {
+    setCheckingFfmpeg(true);
+    try {
+      await api.checkFfmpeg();
+      setFfmpegError(null);
+    } catch (e) {
+      setFfmpegError(String(e));
+    } finally {
+      setCheckingFfmpeg(false);
+    }
+  }, []);
 
   const toggleSharp = useCallback((path: string) => {
     setSharpSet((prev) => {
@@ -122,7 +141,7 @@ export default function App() {
   // Старт: список дисков + автоскан распознанной карты + проверка ffmpeg.
   useEffect(() => {
     let cancelled = false;
-    // ffmpeg — разовая проверка сессии; ошибка → честный баннер вместо вечной загрузки.
+    // ffmpeg — разовая проверка сессии; ошибка → честный баннер с действиями.
     api.checkFfmpeg().catch((e: unknown) => {
       if (!cancelled) setFfmpegError(String(e));
     });
@@ -276,7 +295,7 @@ export default function App() {
               onQuery={setQuery}
             />
 
-            {/* ffmpeg не найден: честный баннер вместо вечного skeleton */}
+            {/* ffmpeg не найден: честный баннер + установка по требованию */}
             {ffmpegError && (
               <div
                 role="alert"
@@ -287,13 +306,39 @@ export default function App() {
                     className="size-4 shrink-0 self-center text-amber-600 dark:text-amber-400"
                     aria-hidden
                   />
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-amber-600 dark:text-amber-400">
                       {ru.banner.noFfmpeg}
                     </p>
                     <p className="truncate text-xs text-muted-foreground" title={ffmpegError}>
                       {ru.banner.noFfmpegHint} ({ffmpegError})
                     </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => api.openExternal(FFMPEG_PAGE).catch(() => {})}
+                      >
+                        <ExternalLink className="size-4" aria-hidden />
+                        {ru.banner.openPage}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          navigator.clipboard
+                            .writeText("winget install Gyan.FFmpeg")
+                            .then(() => toast.success(ru.banner.wingetCopied))
+                            .catch(() => {});
+                        }}
+                      >
+                        {ru.banner.copyWinget}
+                      </Button>
+                      <Button variant="outline" size="sm" disabled={checkingFfmpeg} onClick={retryFfmpeg}>
+                        <RefreshCw className="size-4" aria-hidden />
+                        {checkingFfmpeg ? ru.banner.checking : ru.banner.retry}
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </div>
