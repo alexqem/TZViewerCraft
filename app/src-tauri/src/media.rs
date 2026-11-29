@@ -57,18 +57,47 @@ fn cache_dir() -> Result<PathBuf, String> {
 }
 
 /// Однократная миграция кэша со старого имени каталога: %LOCALAPPDATA%\TZViewer →
-/// TZViewerCraft. Rename в пределах тома атомарен; если новый уже есть (или старого
-/// нет) — ничего не делаем. Ошибки не критичны: кэш пересоздастся.
+/// TZViewerCraft. Если нового нет — rename (атомарно в пределах тома); если есть оба —
+/// переносим файлы без перезаписи и удаляем старый, если опустел. Ошибки не критичны.
 pub fn migrate_cache_dir() {
     let Ok(base) = std::env::var("LOCALAPPDATA") else {
         return;
     };
     let new_root = PathBuf::from(&base).join(CACHE_DIRNAME);
     let old_root = PathBuf::from(&base).join(LEGACY_CACHE_DIRNAME);
-    if new_root.exists() || !old_root.exists() {
+    if !old_root.exists() {
         return;
     }
-    let _ = std::fs::rename(&old_root, &new_root);
+    if !new_root.exists() {
+        let _ = std::fs::rename(&old_root, &new_root);
+        return;
+    }
+    // Оба существуют (например, каталог создали тесты): переносим без перезаписи.
+    let Ok(entries) = std::fs::read_dir(old_root.join(CACHE_SUBDIR)) else {
+        return;
+    };
+    let new_media = new_root.join(CACHE_SUBDIR);
+    let _ = std::fs::create_dir_all(&new_media);
+    let mut moved = 0usize;
+    let mut total = 0usize;
+    for entry in entries.flatten() {
+        total += 1;
+        let dest = new_media.join(entry.file_name());
+        // Коллизия имени: имена — детерминированный хеш ключа кэша (источник+штамп),
+        // одинаковые имена = тот же контент; дубликат в старом каталоге безопасно удалить.
+        let ok = if dest.exists() {
+            std::fs::remove_file(entry.path()).is_ok()
+        } else {
+            std::fs::rename(entry.path(), &dest).is_ok()
+        };
+        if ok {
+            moved += 1;
+        }
+    }
+    // Старый каталог удаляем, только если весь переносим пустой.
+    if moved == total {
+        let _ = std::fs::remove_dir_all(&old_root);
+    }
 }
 
 /// Путь кэша для ключа; key обязан включать всё, от чего зависит результат.
