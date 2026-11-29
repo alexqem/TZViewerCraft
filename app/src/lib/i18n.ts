@@ -98,10 +98,11 @@ export const ru = {
   },
   banner: {
     noFfmpeg: "ffmpeg не найден — превью и плеер недоступны",
-    noFfmpegHint: "Установите ffmpeg и перезапустите приложение или нажмите «Проверить снова»",
+    noFfmpegHint: "Установите ffmpeg и нажмите «Проверить снова»",
     openPage: "Как установить ffmpeg",
     copyWinget: "Скопировать команду winget",
     wingetCopied: "Команда скопирована",
+    copyFailed: "Не удалось скопировать",
     retry: "Проверить снова",
     checking: "Проверяю…",
   },

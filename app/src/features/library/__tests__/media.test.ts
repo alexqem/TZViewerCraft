@@ -27,7 +27,7 @@ vi.mock("@/lib/api", async (importActual) => {
   };
 });
 
-import { setMediaRoot, stripUrl, thumbUrl } from "../media";
+import { resetMediaFailures, setMediaRoot, stripUrl, thumbUrl } from "../media";
 import { errorCode, errorText } from "@/lib/api";
 
 function vf(path: string): VideoFile {
@@ -86,6 +86,23 @@ describe("thumbUrl: отрицательный кэш сессии", () => {
     expect(errorText(err)).toBe("ffmpeg недоступен: не найден");
     expect(errorText(new Error("plain"))).toBe("plain");
     expect(errorCode("string error")).toBeNull();
+  });
+});
+
+describe("resetMediaFailures: сброс отрицательного кэша", () => {
+  it("после сброса неудачный ключ перезапускает invoke", async () => {
+    const err = { code: "ffmpeg_missing", message: "ffmpeg недоступен" };
+    mocks.invoke.mockRejectedValueOnce(err);
+    const file = vf("H:\\EVENT\\D.AVI");
+
+    await expect(thumbUrl(file, 0, false)).rejects.toBe(err);
+    expect(mocks.invoke).toHaveBeenCalledTimes(1);
+
+    // Установили ffmpeg, нажали «Проверить снова» → сброс → invoke идёт заново.
+    resetMediaFailures();
+    mocks.invoke.mockResolvedValueOnce("C:\\cache\\d.jpg");
+    await expect(thumbUrl(file, 0, false)).resolves.toBe("asset:C:\\cache\\d.jpg");
+    expect(mocks.invoke).toHaveBeenCalledTimes(2);
   });
 });
 

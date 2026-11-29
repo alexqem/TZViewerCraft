@@ -19,12 +19,12 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { api } from "@/lib/api";
+import { api, errorText } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { ru } from "@/lib/i18n";
 import { TOOLTIP_DELAY_MS } from "@/lib/layout";
 import { hasRear, REAR_STREAM_INDEX } from "@/lib/classification";
-import { setMediaRoot } from "@/features/library/media";
+import { setMediaRoot, resetMediaFailures } from "@/features/library/media";
 import type { CameraFilter, DriveInfo, KindTab, SortKey, ViewType, VideoFile } from "@/lib/types";
 import { useTheme } from "@/hooks/use-theme";
 import { CleanupDialog } from "@/features/cleanup/CleanupDialog";
@@ -73,10 +73,13 @@ export default function App() {
   const { dark, setDark } = useTheme();
 
   // Повторная проверка ffmpeg без перезапуска приложения (после установки).
+  // Успех сбрасывает и отрицательный кэш превью: старые failures не должны
+  // показывать «ffmpeg не найден» после того, как ffmpeg установили.
   const retryFfmpeg = useCallback(async () => {
     setCheckingFfmpeg(true);
     try {
       await api.checkFfmpeg();
+      resetMediaFailures();
       setFfmpegError(null);
     } catch (e) {
       setFfmpegError(String(e));
@@ -128,7 +131,9 @@ export default function App() {
       const fs = await api.scanCard(target);
       setFiles(fs);
       // Корень для валидации медиа-команд: после успешного скана.
+      // Новая карта (или та же после переустановки ffmpeg) — старые неудачи не живучи.
       setMediaRoot(target);
+      resetMediaFailures();
       setSelected(null);
     } catch (e) {
       setFiles([]);
@@ -317,7 +322,11 @@ export default function App() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => api.openExternal(FFMPEG_PAGE).catch(() => {})}
+                        onClick={() =>
+                          api.openExternal(FFMPEG_PAGE).catch((e) =>
+                            toast.error(`${ru.export.failed}: ${errorText(e)}`),
+                          )
+                        }
                       >
                         <ExternalLink className="size-4" aria-hidden />
                         {ru.banner.openPage}
@@ -329,7 +338,9 @@ export default function App() {
                           navigator.clipboard
                             .writeText("winget install Gyan.FFmpeg")
                             .then(() => toast.success(ru.banner.wingetCopied))
-                            .catch(() => {});
+                            .catch((e) =>
+                              toast.error(`${ru.banner.copyFailed}: ${errorText(e)}`),
+                            );
                         }}
                       >
                         {ru.banner.copyWinget}

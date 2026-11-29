@@ -1,7 +1,15 @@
-# Tauri + React + Typescript
+# TZViewerCraft — исходный код приложения
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+Смотрите корневой [README](../README.md): описание, скриншоты, установка и сборка.
 
-## Recommended IDE Setup
+Кратко — разработка:
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+```
+npm install
+npm run tauri dev     # запуск в разработке
+npm run check         # biome + tsc
+npm run test          # vitest
+npm run tauri build   # установщики NSIS/MSI
+```
+
+План и исследование формата данных карты регистратора — [`../plan.md`](../plan.md).

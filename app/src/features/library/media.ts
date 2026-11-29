@@ -21,6 +21,12 @@ const inflight = new Map<string, Promise<string>>();
 // честную причину (например «ffmpeg недоступен»), а не подменённое сообщение.
 const failures = new Map<string, unknown>();
 
+/// Сброс отрицательного кэша: после успешной установки ffmpeg (проверка снова)
+/// или при смене корня карты старые неудачи не должны жить вечно.
+export function resetMediaFailures() {
+  failures.clear();
+}
+
 function once(key: string, make: () => Promise<string>): Promise<string> {
   const running = inflight.get(key);
   if (running) return running;

@@ -21,3 +21,6 @@ Thumbs.db
 
 # Покрытие тестов (если будет включено)
 app/coverage/
+
+# tsc incremental cache
+*.tsbuildinfo
