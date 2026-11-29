@@ -312,9 +312,14 @@ export default function App() {
         />
         {playing && (
           <Suspense fallback={null}>
+            {/* key=путь: при переходе к соседней записи весь плеер пересоздаётся —
+                свежие remux/A–B/потоки; позиция PiP и резкость переживают (localStorage). */}
             <Player
+              key={playing.path}
               file={playing}
               initialStream={thumbStream(playing, camera)}
+              files={visible}
+              onNavigate={setPlaying}
               onClose={() => setPlaying(null)}
             />
           </Suspense>

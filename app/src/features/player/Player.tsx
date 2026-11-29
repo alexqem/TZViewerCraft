@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Camera,
+  ChevronLeft,
+  ChevronRight,
+  Keyboard,
   Loader2,
   StepBack,
   StepForward,
@@ -39,15 +42,37 @@ export const PLAYER_SHARP_MAX = 0.6;
 const SHARP_DRAG_PX = 140;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/// Позиция мини-окна и уровень резкости переживают переоткрытие плеера (localStorage).
+const LS_PIP = "tzv.player.pip";
+const LS_SHARP = "tzv.player.sharp";
+function loadStored<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+function saveStored(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Нет хранилища — просто не персистим (не ошибка).
+  }
+}
+
 interface Props {
   file: VideoFile;
   initialStream: number;
+  /** Видимый список записей для навигации Ctrl+←/→ (соседние по сортировке). */
+  files: VideoFile[];
+  onNavigate: (file: VideoFile) => void;
   onClose: () => void;
 }
 
 /// Плеер записи: remux потоков AVI в MP4 в кэше, затем <video> asset-протоколом.
 /// Основное видео + плавающее мини-окно второй камеры (перетаскивается, ресайз 15–55%).
-export default function Player({ file, initialStream, onClose }: Props) {
+export default function Player({ file, initialStream, files, onNavigate, onClose }: Props) {
   const [mainStream, setMainStream] = useState(initialStream);
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,8 +81,15 @@ export default function Player({ file, initialStream, onClose }: Props) {
   const [elapsed, setElapsed] = useState(0);
   const [pipUrl, setPipUrl] = useState<string | null>(null);
   const [pipError, setPipError] = useState<string | null>(null);
-  const [pip, setPip] = useState({ sizePct: PIP_SIZE_DEFAULT, right: PIP_MARGIN, top: PIP_MARGIN });
-  const [sharp, setSharp] = useState(0);
+  const [pip, setPip] = useState(
+    () =>
+      loadStored<{ sizePct: number; right: number; top: number }>(LS_PIP) ?? {
+        sizePct: PIP_SIZE_DEFAULT,
+        right: PIP_MARGIN,
+        top: PIP_MARGIN,
+      },
+  );
+  const [sharp, setSharp] = useState(() => clamp(loadStored<number>(LS_SHARP) ?? 0, 0, PLAYER_SHARP_MAX));
   const [sharpSliderOpen, setSharpSliderOpen] = useState(false);
   /** Звук основного видео; мини-окно (PiP) всегда без звука. */
   const [muted, setMuted] = useState(false);
@@ -66,6 +98,10 @@ export default function Player({ file, initialStream, onClose }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ mode: "move" | "resize"; x: number; y: number; right: number; top: number; sizePct: number } | null>(null);
   const sharpDragRef = useRef<{ y: number; sharp: number; moved: boolean } | null>(null);
+
+  // Позиция мини-окна и резкость — сохраняются между открытиями плеера.
+  useEffect(() => saveStored(LS_PIP, pip), [pip]);
+  useEffect(() => saveStored(LS_SHARP, sharp), [sharp]);
 
   const rear = hasRear(file);
   const otherStream = mainStream === REAR_STREAM_INDEX ? 0 : REAR_STREAM_INDEX;
@@ -171,14 +207,6 @@ export default function Player({ file, initialStream, onClose }: Props) {
     }
   }, [muted]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   const step = useCallback(
     (dir: 1 | -1) => {
       const v = videoRef.current;
@@ -186,9 +214,94 @@ export default function Player({ file, initialStream, onClose }: Props) {
       v.pause();
       const dur = Number.isFinite(v.duration) ? v.duration : Infinity;
       v.currentTime = Math.min(Math.max(0, v.currentTime + dir * frameStepOf(file)), dur);
+      // Покадровый шаг (~34 мс) меньше порога синхронизации (0.25 с) — PiP догоняем принудительно.
+      syncPip(true);
     },
-    [file],
+    [file, syncPip],
   );
+
+  // Соседние записи видимого списка (сортировка: idx-1 новее, idx+1 старше).
+  const idx = files.findIndex((f) => f.path === file.path);
+  const prevFile = idx > 0 ? files[idx - 1] : null;
+  const nextFile = idx >= 0 && idx < files.length - 1 ? files[idx + 1] : null;
+  const navigate = useCallback(
+    (dir: -1 | 1) => {
+      const f = dir === -1 ? prevFile : nextFile;
+      if (f) onNavigate(f);
+    },
+    [prevFile, nextFile, onNavigate],
+  );
+
+  // Плей/пауза + перемотка ±5 с — для клавиатуры (footer вызывает то же togglePlay).
+  const togglePlay = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) v.play().catch(() => {});
+    else v.pause();
+  }, []);
+  const seekBy = useCallback((secs: number) => {
+    const v = videoRef.current;
+    if (!v) return;
+    const dur = Number.isFinite(v.duration) ? v.duration : Infinity;
+    v.currentTime = Math.min(Math.max(0, v.currentTime + secs), dur);
+  }, []);
+
+  // Скорость J (медленнее) / L (быстрее) по списку SPEEDS.
+  const speedShift = useCallback(
+    (dir: -1 | 1) => {
+      const i = SPEEDS.indexOf(speed as (typeof SPEEDS)[number]);
+      const next = SPEEDS[clamp(i + dir, 0, SPEEDS.length - 1)];
+      if (next !== speed) setRate(next);
+    },
+    [speed, setRate],
+  );
+
+  // Шорткаты (e.code — независимо от раскладки):
+  // Пробел — пауза; ←/→ — ±5 с; Shift+←/→ — покадрово; J/K/L — скорость;
+  // Ctrl+←/→ — соседние записи; Esc — закрыть. На кнопках/инпутах не перехватываем:
+  // Space должен нажимать сфокусированную кнопку, а не плеер.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.tagName === "BUTTON" || ["input", "textarea", "select"].includes(t.tagName.toLowerCase()))) return;
+      switch (e.code) {
+        case "Space":
+          e.preventDefault();
+          togglePlay();
+          break;
+        case "ArrowLeft":
+          e.preventDefault();
+          if (e.shiftKey) step(-1);
+          else if (e.ctrlKey) navigate(-1);
+          else seekBy(-5);
+          break;
+        case "ArrowRight":
+          e.preventDefault();
+          if (e.shiftKey) step(1);
+          else if (e.ctrlKey) navigate(1);
+          else seekBy(5);
+          break;
+        case "KeyJ":
+          e.preventDefault();
+          speedShift(-1);
+          break;
+        case "KeyK":
+          e.preventDefault();
+          togglePlay();
+          break;
+        case "KeyL":
+          e.preventDefault();
+          speedShift(1);
+          break;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose, togglePlay, step, seekBy, speedShift, navigate]);
 
   // Первое нажатие — метка A, второе — B (≥ A), третье — сброс.
   const markAB = useCallback(() => {
@@ -285,9 +398,15 @@ export default function Player({ file, initialStream, onClose }: Props) {
   return (
     <div role="dialog" aria-label={ru.player.title} className="fixed inset-0 z-50 flex flex-col bg-background">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-        <Camera className="size-4 text-muted-foreground" aria-hidden />
+        <Camera className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="truncate text-sm text-muted-foreground">{file.file_name}</span>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <Button variant="ghost" size="icon" aria-label={ru.player.prev} disabled={!prevFile} onClick={() => navigate(-1)}>
+            <ChevronLeft className="size-4" aria-hidden />
+          </Button>
+          <Button variant="ghost" size="icon" aria-label={ru.player.next} disabled={!nextFile} onClick={() => navigate(1)}>
+            <ChevronRight className="size-4" aria-hidden />
+          </Button>
           {ab.a != null && (
             <Badge variant="outline" className="tabular-nums">
               {ab.b == null ? `A ${ab.a.toFixed(1)}s` : `A–B ${ab.a.toFixed(1)}–${ab.b.toFixed(1)}s`}
@@ -472,6 +591,13 @@ export default function Player({ file, initialStream, onClose }: Props) {
         >
           {muted ? <VolumeX className="size-4" aria-hidden /> : <Volume2 className="size-4" aria-hidden />}
         </Button>
+        {/* Справка по шорткатам: некликабельная иконка с нативным тултипом. */}
+        <span
+          className="ml-auto inline-flex cursor-help items-center p-2 text-muted-foreground"
+          title={ru.player.shortcuts}
+        >
+          <Keyboard className="size-4" aria-hidden />
+        </span>
       </footer>
     </div>
   );
