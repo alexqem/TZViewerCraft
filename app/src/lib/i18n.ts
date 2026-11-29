@@ -103,6 +103,7 @@ export const ru = {
     copyWinget: "Скопировать команду winget",
     wingetCopied: "Команда скопирована",
     copyFailed: "Не удалось скопировать",
+    openFailed: "Не удалось открыть страницу",
     retry: "Проверить снова",
     checking: "Проверяю…",
   },

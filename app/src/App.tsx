@@ -324,7 +324,7 @@ export default function App() {
                         size="sm"
                         onClick={() =>
                           api.openExternal(FFMPEG_PAGE).catch((e) =>
-                            toast.error(`${ru.export.failed}: ${errorText(e)}`),
+                            toast.error(`${ru.banner.openFailed}: ${errorText(e)}`),
                           )
                         }
                       >
