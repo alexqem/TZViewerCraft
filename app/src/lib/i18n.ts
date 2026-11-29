@@ -88,6 +88,10 @@ export const ru = {
     drives: "Не удалось получить список дисков",
     delete: "Не удалось удалить запись",
   },
+  banner: {
+    noFfmpeg: "ffmpeg не найден — превью и плеер недоступны",
+    noFfmpegHint: "Установите ffmpeg (например: winget install Gyan.FFmpeg) и перезапустите приложение",
+  },
   player: {
     title: "Плеер",
     play: "Воспроизведение",

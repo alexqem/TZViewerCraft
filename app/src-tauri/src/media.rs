@@ -100,6 +100,26 @@ fn run_ffmpeg(args: &[&str], l: Lane) -> Result<(), String> {
     Ok(())
 }
 
+/// Стартовая проверка: `ffmpeg -version`. Без блокировки очередей Lane — это разовый вызов.
+/// Возвращает первую строку версии; Err — честный текст для баннера («ffmpeg недоступен: …»).
+pub fn ffmpeg_version() -> Result<String, String> {
+    let mut cmd = std::process::Command::new("ffmpeg");
+    cmd.arg("-version");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let out = cmd
+        .output()
+        .map_err(|e| format!("ffmpeg недоступен: {e}"))?;
+    if !out.status.success() {
+        return Err("ffmpeg недоступен: команда завершилась с ошибкой".to_string());
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    Ok(stdout.lines().next().unwrap_or("ffmpeg").to_string())
+}
+
 /// Файл кэша валиден, только если существует и непуст: пустой файл — след
 /// прерванной записи, он обязан пересоздаваться.
 fn cache_valid(path: &Path) -> bool {

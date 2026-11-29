@@ -24,6 +24,8 @@ export const api = {
   /** Удаление файлов медиа-кэша старше maxAgeSecs; возвращает число удалённых. */
   pruneMediaCache: (maxAgeSecs: number) =>
     invoke<number>("prune_media_cache", { maxAgeSecs }),
+  /** Стартовая проверка ffmpeg; возвращает строку версии или ошибку для баннера. */
+  checkFfmpeg: () => invoke<string>("check_ffmpeg"),
 };
 
 /** Путь кэша → URL asset-протокола (область ограничена tauri.conf assetProtocol). */

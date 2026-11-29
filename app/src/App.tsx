@@ -7,6 +7,7 @@ import {
   Squirrel,
   Star,
   Sun,
+  TriangleAlert,
   Video,
 } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
@@ -58,6 +59,8 @@ export default function App() {
   /** Запись, ожидающая подтверждения удаления (Delete). */
   const [deleteTarget, setDeleteTarget] = useState<VideoFile | null>(null);
   const [deleting, setDeleting] = useState(false);
+  /** Ошибка стартовой проверки ffmpeg; null = доступен или ещё не проверен. */
+  const [ffmpegError, setFfmpegError] = useState<string | null>(null);
   const { dark, setDark } = useTheme();
 
   const toggleSharp = useCallback((path: string) => {
@@ -85,9 +88,13 @@ export default function App() {
     }
   }, []);
 
-  // Старт: список дисков + автоскан распознанной карты.
+  // Старт: список дисков + автоскан распознанной карты + проверка ffmpeg.
   useEffect(() => {
     let cancelled = false;
+    // ffmpeg — разовая проверка сессии; ошибка → честный баннер вместо вечной загрузки.
+    api.checkFfmpeg().catch((e: unknown) => {
+      if (!cancelled) setFfmpegError(String(e));
+    });
     (async () => {
       let d: DriveInfo[];
       try {
@@ -237,6 +244,29 @@ export default function App() {
               onView={setView}
               onQuery={setQuery}
             />
+
+            {/* ffmpeg не найден: честный баннер вместо вечного skeleton */}
+            {ffmpegError && (
+              <div
+                role="alert"
+                className="mx-4 mt-3 rounded-md border border-amber-600/40 bg-amber-500/10 px-3 py-2"
+              >
+                <div className="flex items-baseline gap-2">
+                  <TriangleAlert
+                    className="size-4 shrink-0 self-center text-amber-600 dark:text-amber-400"
+                    aria-hidden
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-amber-600 dark:text-amber-400">
+                      {ru.banner.noFfmpeg}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground" title={ffmpegError}>
+                      {ru.banner.noFfmpegHint} ({ffmpegError})
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Список */}
             <ScrollArea className="min-h-0 flex-1">

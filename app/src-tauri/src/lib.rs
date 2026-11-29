@@ -105,6 +105,12 @@ async fn prune_media_cache(max_age_secs: u64) -> Result<usize, String> {
     blocking(move || media::prune_media_cache(max_age_secs)).await
 }
 
+/// Стартовая проверка ffmpeg: версия или честная ошибка для баннера.
+#[tauri::command]
+async fn check_ffmpeg() -> Result<String, String> {
+    blocking(media::ffmpeg_version).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -118,7 +124,8 @@ pub fn run() {
             get_media_strip,
             get_stream_mp4,
             delete_recording,
-            prune_media_cache
+            prune_media_cache,
+            check_ffmpeg
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
