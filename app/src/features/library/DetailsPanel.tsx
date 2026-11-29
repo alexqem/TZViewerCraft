@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { categoryOf, hasRear, hasStreamInfo, isParking, isSelectable } from "@/lib/classification";
-import { formatBytes, formatDuration, formatTimestamp } from "@/lib/format";
+import { formatAudio, formatBytes, formatDuration, formatTimestamp } from "@/lib/format";
 import { ru } from "@/lib/i18n";
 import type { VideoFile } from "@/lib/types";
 
@@ -47,7 +47,7 @@ export function DetailsPanel({ file, sharp, onToggleSharp, onPlay }: Props) {
           ru.details.streams,
           file.streams.map((s) => `${s.width}×${s.height}`).join(" + ") || "—",
         )}
-        {row(ru.details.audio, ru.details.noAudio)}
+        {row(ru.details.audio, formatAudio(file.audio) ?? ru.details.noAudio)}
       </dl>
       <div className="flex flex-wrap gap-1.5">
         {isSelectable(file) && hasStreamInfo(file) && !hasRear(file) && (

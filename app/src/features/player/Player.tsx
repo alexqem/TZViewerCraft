@@ -162,7 +162,13 @@ export default function Player({ file, initialStream, onClose }: Props) {
     const next = !muted;
     setMuted(next);
     const v = videoRef.current;
-    if (v) v.muted = next;
+    if (v) {
+      v.muted = next;
+      // Если автоплей был заблокирован политикой (видео так и не стартовало),
+      // клик по mute — жест пользователя: play() после него разрешён.
+      // Осознанную паузу (currentTime > 0) не трогаем.
+      if (v.paused && v.currentTime === 0) v.play().catch(() => {});
+    }
   }, [muted]);
 
   useEffect(() => {

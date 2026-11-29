@@ -38,3 +38,14 @@ export function dayOf(ts: string | null): string {
 export function timeOf(ts: string | null): string {
   return ts ? splitTimestamp(ts)[1] : "";
 }
+
+/// Человеческое описание аудиопотока из strf (WAVEFORMATEX): «ADPCM, 32 кГц, стерео».
+export function formatAudio(
+  audio: { format_tag: number; sample_rate: number; channels: number } | null | undefined,
+): string | null {
+  if (!audio) return null;
+  const tag = { 1: "PCM", 17: "ADPCM", 85: "MP3" }[audio.format_tag] ?? `тег ${audio.format_tag}`;
+  const hz = `${Math.round(audio.sample_rate / 1000)} кГц`;
+  const ch = audio.channels === 1 ? "моно" : audio.channels === 2 ? "стерео" : `${audio.channels} кан.`;
+  return `${tag}, ${hz}, ${ch}`;
+}

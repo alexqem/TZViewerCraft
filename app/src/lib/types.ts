@@ -47,6 +47,7 @@ export interface VideoFile {
   fps: number | null;
   streams: StreamInfo[];
   has_idx1: boolean;
+  audio: { format_tag: number; sample_rate: number; channels: number } | null;
 }
 
 export interface DriveInfo {

@@ -219,13 +219,13 @@ pub fn make_strip(file: &Path, stream_index: u32, duration_secs: f64) -> Result<
 
 /// Remux выбранного видеопотока AVI в MP4 в кэше (видео копируется, без перекодирования).
 /// Аудио включается опционально (`0:a:0?` — файлы без аудио не падают): MP4 не принимает
-/// adpcm_ima_wav, поэтому только аудио перекодируется в AAC. Маркер "audio" в ключе —
-/// старый кэш без звука не переиспользуется.
+/// adpcm_ima_wav, поэтому только аудио перекодируется в AAC. Маркер "audio128" в ключе —
+/// кэш предыдущих форматов (без звука / 96k) не переиспользуется.
 /// faststart переносит moov в начало — вебвью может начать воспроизведение по range-запросам.
 /// Отдельная «быстрая» очередь: remux не ждёт очередь миниатюр/спрайтов.
 pub fn make_stream_mp4(file: &Path, stream_index: u32) -> Result<PathBuf, String> {
     let key = format!(
-        "mp4|audio|{}|{stream_index}|{}",
+        "mp4|audio128|{}|{stream_index}|{}",
         file.display(),
         source_stamp(file)
     );
@@ -241,7 +241,7 @@ pub fn make_stream_mp4(file: &Path, stream_index: u32) -> Result<PathBuf, String
         "-c:a".into(),
         "aac".into(),
         "-b:a".into(),
-        "96k".into(),
+        "128k".into(),
         "-movflags".into(),
         "+faststart".into(),
     ];

@@ -37,6 +37,7 @@ function vf(path: string): VideoFile {
     fps: 29,
     streams: [],
     has_idx1: true,
+    audio: null,
   };
 }
 

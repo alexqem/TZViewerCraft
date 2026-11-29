@@ -139,6 +139,14 @@ pub struct StreamInfo {
     pub height: u32,
 }
 
+/// Аудиопоток из strf (WAVEFORMATEX): формат-тег, частота, каналы.
+#[derive(Serialize, Clone)]
+pub struct AudioInfo {
+    pub format_tag: u16,
+    pub sample_rate: u32,
+    pub channels: u16,
+}
+
 #[derive(Serialize, Clone)]
 pub struct VideoFile {
     pub path: String,
@@ -156,6 +164,8 @@ pub struct VideoFile {
     pub streams: Vec<StreamInfo>,
     /// false = запись не завершена (нет idx1)
     pub has_idx1: bool,
+    /// Аудиопоток (strh fccType = "auds" + параметры из strf); None = аудио нет
+    pub audio: Option<AudioInfo>,
 }
 
 #[derive(Serialize)]
@@ -338,16 +348,18 @@ fn riff_walk(
 }
 
 /// Заголовки AVI: видеопотоки (strh/strf) + наличие idx1 (поиск в хвосте файла).
-fn parse_avi(path: &Path, size: u64) -> (Option<f64>, Vec<StreamInfo>, bool) {
+fn parse_avi(path: &Path, size: u64) -> (Option<f64>, Vec<StreamInfo>, bool, Option<AudioInfo>) {
     let mut fps = None;
     let mut streams = Vec::new();
+    let mut audio = None;
     let mut head = vec![0u8; HEADER_READ_BYTES.min(size as usize)];
     if let Ok(mut f) = fs::File::open(path) {
         if f.read_exact(&mut head).is_err() {
-            return (None, streams, false);
+            return (None, streams, false, None);
         }
         // strf следует сразу за своим strh; идём одним проходом.
-        let mut expect_strf = false;
+        let mut expect_strf_vids = false;
+        let mut expect_strf_auds = false;
         riff_walk(
             &head,
             RIFF_BODY_OFFSET,
@@ -357,7 +369,9 @@ fn parse_avi(path: &Path, size: u64) -> (Option<f64>, Vec<StreamInfo>, bool) {
                 if cc == b"strh" && sz >= STRH_MIN_SIZE as u32 {
                     let b = &head[pos + CHUNK_HEADER_SIZE..pos + CHUNK_HEADER_SIZE + STRH_MIN_SIZE];
                     let is_vids = b[..4] == *b"vids";
-                    expect_strf = is_vids;
+                    let is_auds = b[..4] == *b"auds";
+                    expect_strf_vids = is_vids;
+                    expect_strf_auds = is_auds;
                     if is_vids {
                         let scale = u32::from_le_bytes(
                             b[STRH_SCALE_OFFSET..STRH_SCALE_OFFSET + 4]
@@ -381,24 +395,37 @@ fn parse_avi(path: &Path, size: u64) -> (Option<f64>, Vec<StreamInfo>, bool) {
                             }
                         }
                     }
-                } else if *cc == *b"strf" && expect_strf && sz >= STRF_MIN_SIZE as u32 {
-                    let b = &head[pos + CHUNK_HEADER_SIZE..pos + CHUNK_HEADER_SIZE + STRF_MIN_SIZE];
-                    let w = u32::from_le_bytes(
-                        b[STRF_WIDTH_OFFSET..STRF_WIDTH_OFFSET + 4]
-                            .try_into()
-                            .unwrap(),
-                    );
-                    let h = u32::from_le_bytes(
-                        b[STRF_HEIGHT_OFFSET..STRF_HEIGHT_OFFSET + 4]
-                            .try_into()
-                            .unwrap(),
-                    );
-                    streams.push(StreamInfo {
-                        index: streams.len() as u32,
-                        width: w,
-                        height: h,
-                    });
-                    expect_strf = false;
+                } else if *cc == *b"strf" && (expect_strf_vids || expect_strf_auds) {
+                    // доступные данные чанка — но не дальше конца прочитанного заголовка
+                    let avail = &head[pos + CHUNK_HEADER_SIZE..];
+                    let b = &avail[..avail.len().min(sz as usize)];
+                    if expect_strf_vids && b.len() >= STRF_MIN_SIZE {
+                        let b = &b[..STRF_MIN_SIZE];
+                        let w = u32::from_le_bytes(
+                            b[STRF_WIDTH_OFFSET..STRF_WIDTH_OFFSET + 4]
+                                .try_into()
+                                .unwrap(),
+                        );
+                        let h = u32::from_le_bytes(
+                            b[STRF_HEIGHT_OFFSET..STRF_HEIGHT_OFFSET + 4]
+                                .try_into()
+                                .unwrap(),
+                        );
+                        streams.push(StreamInfo {
+                            index: streams.len() as u32,
+                            width: w,
+                            height: h,
+                        });
+                    } else if expect_strf_auds && b.len() >= 8 {
+                        // WAVEFORMATEX: wFormatTag(2) nChannels(2) nSamplesPerSec(4)
+                        audio = Some(AudioInfo {
+                            format_tag: u16::from_le_bytes(b[0..2].try_into().unwrap()),
+                            channels: u16::from_le_bytes(b[2..4].try_into().unwrap()),
+                            sample_rate: u32::from_le_bytes(b[4..8].try_into().unwrap()),
+                        });
+                    }
+                    expect_strf_vids = false;
+                    expect_strf_auds = false;
                 }
                 true
             },
@@ -432,7 +459,7 @@ fn parse_avi(path: &Path, size: u64) -> (Option<f64>, Vec<StreamInfo>, bool) {
             }
         }
     }
-    (fps, streams, has_idx1)
+    (fps, streams, has_idx1, audio)
 }
 
 pub fn scan_card(root: &Path) -> Vec<VideoFile> {
@@ -472,6 +499,7 @@ pub fn scan_card(root: &Path) -> Vec<VideoFile> {
                     fps: None,
                     streams: vec![],
                     has_idx1: false,
+                    audio: None,
                 });
                 continue;
             }
@@ -480,7 +508,7 @@ pub fn scan_card(root: &Path) -> Vec<VideoFile> {
                 "INFINITE" => FileKind::Continuous,
                 _ => FileKind::Other,
             };
-            let (fps, streams, has_idx1) = parse_avi(&path, size);
+            let (fps, streams, has_idx1, audio) = parse_avi(&path, size);
             let duration = fps.filter(|_| has_idx1);
             out.push(VideoFile {
                 path: path.to_string_lossy().into_owned(),
@@ -495,6 +523,7 @@ pub fn scan_card(root: &Path) -> Vec<VideoFile> {
                 fps,
                 streams,
                 has_idx1,
+                audio,
             });
         }
     }
@@ -698,6 +727,9 @@ mod tests {
             "в NEF должно быть 2 потока"
         );
         assert_eq!(nef.streams[0].width, TEST_FRONT_WIDTH);
+        let audio = nef.audio.as_ref().expect("в NEF должен быть аудиопоток");
+        assert_eq!(audio.sample_rate, 32000, "аудио 32 кГц (ffprobe)");
+        assert_eq!(audio.channels, 2, "аудио стерео (ffprobe)");
         let event_dur = nef.duration_secs.expect("NEF: нет длительности");
         assert!((event_dur - TEST_EVENT_DURATION_SECS).abs() < TEST_EVENT_DURATION_TOLERANCE_SECS);
         // Самый длинный PNF — завершённый парковочный чанк ~430 с; короткие PNF

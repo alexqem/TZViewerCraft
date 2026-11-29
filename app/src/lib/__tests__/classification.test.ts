@@ -28,6 +28,7 @@ function makeFile(overrides: Partial<VideoFile> = {}): VideoFile {
       { index: 1, width: 1280, height: 720 },
     ],
     has_idx1: true,
+    audio: null,
     ...overrides,
   };
 }
