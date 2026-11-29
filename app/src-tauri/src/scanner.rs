@@ -56,7 +56,8 @@ const TEST_PARKING_CHUNK_SECS: f64 = 430.0;
 #[cfg(test)]
 const TEST_PARKING_DURATION_TOLERANCE_SECS: f64 = 30.0;
 #[cfg(test)]
-const TEST_MIN_VIDEO_FILES: usize = 200;
+/// Минимум записей на карте — дым-тест сканера, не точное количество (записи удаляются).
+const TEST_MIN_VIDEO_FILES: usize = 100;
 #[cfg(test)]
 const TEST_STREAMS_FOR_REAR: usize = 2;
 #[cfg(test)]

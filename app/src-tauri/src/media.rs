@@ -146,6 +146,41 @@ fn run_ffmpeg(args: &[&str], l: Lane) -> Result<(), String> {
     Ok(())
 }
 
+/// Структурированная ошибка медиа-команд: UI ветвится по `code`, а не по русскому тексту.
+/// Классификация строк — единственная точка `from_kind` (внутренние слои продолжают
+/// возвращать String, перевод в код — на границе команд).
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(tag = "code", content = "message", rename_all = "snake_case")]
+pub enum MediaError {
+    /// ffmpeg не найден / не смог запуститься — превью и плеер недоступны.
+    FfmpegMissing(String),
+    /// ffmpeg запустился, но работа не удалась.
+    FfmpegFailed(String),
+    /// путь не прошёл валидацию (вне корня карты / не запись .AVI/.TMP).
+    InvalidSource(String),
+    /// прочее: I/O, кэш, разбор длительности.
+    Io(String),
+}
+
+impl MediaError {
+    /// Классификация внутренней ошибки по префиксу (одна точка в проекте).
+    pub fn from_kind(e: String) -> Self {
+        if e.starts_with("ffmpeg недоступен") {
+            Self::FfmpegMissing(e)
+        } else if e.starts_with("ffmpeg") {
+            Self::FfmpegFailed(e)
+        } else {
+            Self::Io(e)
+        }
+    }
+}
+
+impl From<String> for MediaError {
+    fn from(e: String) -> Self {
+        Self::Io(e)
+    }
+}
+
 /// Стартовая проверка: `ffmpeg -version`. Без блокировки очередей Lane — это разовый вызов.
 /// Возвращает первую строку версии; Err — честный текст для баннера («ffmpeg недоступен: …»).
 pub fn ffmpeg_version() -> Result<String, String> {
@@ -407,6 +442,22 @@ pub fn validate_source(file: &str, root: Option<&str>) -> Result<PathBuf, String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_error_kind_classification() {
+        assert!(matches!(
+            MediaError::from_kind("ffmpeg недоступен: program not found".into()),
+            MediaError::FfmpegMissing(_)
+        ));
+        assert!(matches!(
+            MediaError::from_kind("ffmpeg: Invalid data".into()),
+            MediaError::FfmpegFailed(_)
+        ));
+        assert!(matches!(
+            MediaError::from_kind("нет длительности".into()),
+            MediaError::Io(_)
+        ));
+    }
 
     #[test]
     fn fnv1a_is_stable() {

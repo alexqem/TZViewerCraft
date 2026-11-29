@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Ban, Camera, ParkingSquare, TriangleAlert, WandSparkles } from "lucide-react";
+import { errorCode, errorText } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -71,7 +72,7 @@ function Thumb({
   sharp: boolean;
 }) {
   const [thumb, setThumb] = useState<string | null>(null);
-  const [thumbError, setThumbError] = useState<string | null>(null);
+  const [thumbError, setThumbError] = useState<unknown>(null);
   const [strip, setStrip] = useState<string | null>(null);
   const [hovering, setHovering] = useState(false);
   const [tile, setTile] = useState(0);
@@ -108,8 +109,8 @@ function Thumb({
           setThumbError(null);
         }
       })
-      // Ошибка сохраняется: «ffmpeg недоступен» показывается вместо вечного Skeleton.
-      .catch((e) => alive.current && setThumbError(String(e)));
+      // Ошибка сохраняется как есть: код «ffmpeg_missing» → честный значок, прочие — Skeleton.
+      .catch((e) => alive.current && setThumbError(e));
     return () => {
       alive.current = false;
     };
@@ -157,10 +158,10 @@ function Thumb({
         />
       ) : thumb ? (
         <img src={thumb} alt="" className="absolute inset-0 size-full object-cover" />
-      ) : thumbError?.includes("ffmpeg недоступен") ? (
+      ) : thumbError && errorCode(thumbError) === "ffmpeg_missing" ? (
         <div
           className="flex size-full flex-col items-center justify-center gap-1 p-2 text-center text-muted-foreground"
-          title={thumbError}
+          title={errorText(thumbError)}
         >
           <Ban className="size-5" aria-hidden />
           <span className="text-[11px] leading-tight">{ru.thumb.noFfmpeg}</span>

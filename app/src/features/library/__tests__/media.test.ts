@@ -4,24 +4,31 @@ import type { VideoFile } from "@/lib/types";
 // @/lib/api мокается целиком: media.ts — его единственный вызыватель
 // getThumb/getStrip/getStreamUrl; invoke — общий управляемый мок.
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@/lib/api", () => ({
-  api: {
-    // Сигнатура повторяет реальный api.ts: invoke(name, {camelCase-объект}).
-    getThumb: (file: string, streamIndex: number, sharp: boolean, root: string | null) =>
-      mocks.invoke("get_media_thumb", { file, streamIndex, sharp, root }),
-    getStrip: (
-      file: string,
-      streamIndex: number,
-      durationSecs: number,
-      root: string | null,
-    ) => mocks.invoke("get_media_strip", { file, streamIndex, durationSecs, root }),
-    getStreamUrl: (file: string, streamIndex: number, root: string | null) =>
-      mocks.invoke("get_stream_mp4", { file, streamIndex, root }),
-  },
-  mediaUrl: (p: string) => `asset:${p}`,
-}));
+vi.mock("@/lib/api", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/api")>();
+  return {
+    api: {
+      // Сигнатура повторяет реальный api.ts: invoke(name, {camelCase-объект}).
+      getThumb: (file: string, streamIndex: number, sharp: boolean, root: string | null) =>
+        mocks.invoke("get_media_thumb", { file, streamIndex, sharp, root }),
+      getStrip: (
+        file: string,
+        streamIndex: number,
+        durationSecs: number,
+        root: string | null,
+      ) => mocks.invoke("get_media_strip", { file, streamIndex, durationSecs, root }),
+      getStreamUrl: (file: string, streamIndex: number, root: string | null) =>
+        mocks.invoke("get_stream_mp4", { file, streamIndex, root }),
+    },
+    mediaUrl: (p: string) => `asset:${p}`,
+    // errorCode/errorText — реальные (тестируются на структурированных ошибках).
+    errorCode: actual.errorCode,
+    errorText: actual.errorText,
+  };
+});
 
 import { setMediaRoot, stripUrl, thumbUrl } from "../media";
+import { errorCode, errorText } from "@/lib/api";
 
 function vf(path: string): VideoFile {
   return {
@@ -67,6 +74,18 @@ describe("thumbUrl: отрицательный кэш сессии", () => {
     await expect(thumbUrl(vf("H:\\EVENT\\A.AVI"), 0, false)).rejects.toThrow();
     await expect(thumbUrl(vf("H:\\EVENT\\B.AVI"), 0, false)).rejects.toThrow();
     expect(mocks.invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it("структурированная ошибка ({code,message}) проходит как есть", async () => {
+    const err = { code: "ffmpeg_missing", message: "ffmpeg недоступен: не найден" };
+    mocks.invoke.mockRejectedValueOnce(err);
+    const file = vf("H:\\EVENT\\C.AVI");
+
+    await expect(thumbUrl(file, 0, false)).rejects.toBe(err);
+    expect(errorCode(err)).toBe("ffmpeg_missing");
+    expect(errorText(err)).toBe("ffmpeg недоступен: не найден");
+    expect(errorText(new Error("plain"))).toBe("plain");
+    expect(errorCode("string error")).toBeNull();
   });
 });
 

@@ -8,15 +8,17 @@ use scanner::{
 use std::path::Path;
 use std::path::PathBuf;
 
-/// Блокирующая работа в отдельном потоке: unwrap JoinError → строка ошибки.
-async fn blocking<T, F>(f: F) -> Result<T, String>
+/// Блокирующая работа в отдельном потоке; JoinError → E (обычно строка).
+async fn blocking<T, E, F>(f: F) -> Result<T, E>
 where
     T: Send + 'static,
-    F: FnOnce() -> Result<T, String> + Send + 'static,
+    E: Send + 'static + From<String>,
+    F: FnOnce() -> Result<T, E> + Send + 'static,
 {
-    tauri::async_runtime::spawn_blocking(f)
-        .await
-        .map_err(|e| e.to_string())?
+    match tauri::async_runtime::spawn_blocking(f).await {
+        Ok(res) => res,
+        Err(e) => Err(E::from(e.to_string())),
+    }
 }
 
 #[tauri::command]
@@ -50,16 +52,20 @@ fn cleanup_capture_buffer(root: String) -> Result<usize, String> {
 
 /// Миниатюра потока (вариант sharp = +резкость) в кэше; блокирующий ffmpeg — в отдельном потоке.
 /// root — корень карты для валидации пути (renderer передаёт после успешного скана).
+/// Ошибка — структурированная MediaError: UI ветвится по коду (ffmpeg_missing и т.д.).
 #[tauri::command]
 async fn get_media_thumb(
     file: String,
     root: Option<String>,
     stream_index: u32,
     sharp: bool,
-) -> Result<String, String> {
+) -> Result<String, media::MediaError> {
     blocking(move || {
-        let file = media::validate_source(&file, root.as_deref())?;
-        media::make_thumb(&file, stream_index, sharp).map(|p| p.to_string_lossy().into_owned())
+        let file = media::validate_source(&file, root.as_deref())
+            .map_err(media::MediaError::InvalidSource)?;
+        media::make_thumb(&file, stream_index, sharp)
+            .map(|p| p.to_string_lossy().into_owned())
+            .map_err(&media::MediaError::from_kind)
     })
     .await
 }
@@ -71,11 +77,13 @@ async fn get_media_strip(
     root: Option<String>,
     stream_index: u32,
     duration_secs: f64,
-) -> Result<String, String> {
+) -> Result<String, media::MediaError> {
     blocking(move || {
-        let file = media::validate_source(&file, root.as_deref())?;
+        let file = media::validate_source(&file, root.as_deref())
+            .map_err(media::MediaError::InvalidSource)?;
         media::make_strip(&file, stream_index, duration_secs)
             .map(|p| p.to_string_lossy().into_owned())
+            .map_err(&media::MediaError::from_kind)
     })
     .await
 }
@@ -86,10 +94,13 @@ async fn get_stream_mp4(
     file: String,
     root: Option<String>,
     stream_index: u32,
-) -> Result<String, String> {
+) -> Result<String, media::MediaError> {
     blocking(move || {
-        let file = media::validate_source(&file, root.as_deref())?;
-        media::make_stream_mp4(&file, stream_index).map(|p| p.to_string_lossy().into_owned())
+        let file = media::validate_source(&file, root.as_deref())
+            .map_err(media::MediaError::InvalidSource)?;
+        media::make_stream_mp4(&file, stream_index)
+            .map(|p| p.to_string_lossy().into_owned())
+            .map_err(&media::MediaError::from_kind)
     })
     .await
 }

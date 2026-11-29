@@ -38,3 +38,18 @@ export const api = {
 export function mediaUrl(cachePath: string): string {
   return convertFileSrc(cachePath);
 }
+
+/// Ошибка медиа-команд приходит структурированной ({ code, message }); прочие — строки.
+/// Единая точка превращения в человекочитаемый текст.
+export function errorText(e: unknown): string {
+  const obj = e as { message?: unknown } | null;
+  return obj && typeof obj === "object" && typeof obj.message === "string"
+    ? obj.message
+    : String(e);
+}
+
+/// Код структурированной ошибки ("ffmpeg_missing", "invalid_source", …) или null.
+export function errorCode(e: unknown): string | null {
+  const obj = e as { code?: unknown } | null;
+  return obj && typeof obj === "object" && typeof obj.code === "string" ? obj.code : null;
+}

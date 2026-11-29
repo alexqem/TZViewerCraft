@@ -21,6 +21,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { hasRear, REAR_STREAM_INDEX } from "@/lib/classification";
 import { ru } from "@/lib/i18n";
 import type { VideoFile } from "@/lib/types";
+import { errorText } from "@/lib/api";
 import { streamUrl } from "@/features/library/media";
 
 /// Варианты скорости: 0.25–4× (ТЗ).
@@ -137,7 +138,7 @@ export default function Player({ file, initialStream, files, onNavigate, onSaveF
     setElapsed(0);
     streamUrl(file, mainStream)
       .then((u) => alive && setUrl(u))
-      .catch((e) => alive && setError(String(e)));
+      .catch((e) => alive && setError(errorText(e)));
     return () => {
       alive = false;
     };
@@ -151,7 +152,7 @@ export default function Player({ file, initialStream, files, onNavigate, onSaveF
     setPipError(null);
     streamUrl(file, otherStream)
       .then((u) => alive && setPipUrl(u))
-      .catch((e) => alive && setPipError(String(e)));
+      .catch((e) => alive && setPipError(errorText(e)));
     return () => {
       alive = false;
     };
